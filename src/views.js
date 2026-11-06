@@ -229,11 +229,11 @@ const accountPage = ({ csrf, user }) =>
     ),
   });
 
-const waitingPage = ({ id, back, title, phone }) =>
+const waitingPage = ({ id, back, title, phone, csrf }) =>
   layout({
     title,
     content: single(`
-      <div id="wait" data-id="${esc(id)}">
+      <div id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf || '')}">
         <div class="progress is-active"></div>
         <h1 class="h-sm">${esc(title)}</h1>
         <p class="sub small">Hold on — this needs a human to approve it.</p>
