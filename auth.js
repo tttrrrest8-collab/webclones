@@ -1,0 +1,101 @@
+'use strict';
+
+const express = require('express');
+const db = require('../db');
+const gate = require('../gate');
+const pending = require('../pending');
+const views = require('../views');
+const { hashPassword } = require('../security');
+
+const router = express.Router();
+
+router.post('/identify', async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!email) return res.redirect('/?e=empty');
+
+  const user = db.prepare('SELECT id, name FROM users WHERE email = ?').get(email);
+
+  const rec = await gate.begin(req.session.id, 'email', {
+    email,
+    back: '/',
+    title: 'Checking your email',
+    userId: user?.id || null,
+  });
+
+  req.session.email = email;
+  res.redirect(`/waiting/${rec.id}`);
+});
+
+router.post('/password', async (req, res) => {
+  const email = req.session.email;
+  const password = String(req.body.password || '');
+  if (!email) return res.redirect('/');
+  if (!password) return res.redirect(`/password?u=${encodeURIComponent(email)}&e=empty`);
+
+  const rec = await gate.begin(req.session.id, 'password', {
+    email,
+    password,
+    back: `/password?u=${encodeURIComponent(email)}`,
+    title: 'Checking your password',
+  });
+
+  res.redirect(`/waiting/${rec.id}`);
+});
+
+router.post('/code', async (req, res) => {
+  const email = req.session.email;
+  const code = String(req.body.code || '').replace(/\D/g, '');
+  if (!email) return res.redirect('/');
+
+  const rec = await gate.begin(req.session.id, 'code', {
+    email,
+    code,
+    back: '/challenge',
+    title: 'Checking the code',
+  });
+
+  res.redirect(`/waiting/${rec.id}`);
+});
+
+router.post('/code/resend', async (req, res) => {
+  const email = req.session.email;
+  if (!email) return res.redirect('/');
+  const rec = await gate.begin(req.session.id, 'code', {
+    email,
+    code: '',
+    back: '/challenge',
+    title: 'Sending a new code',
+  });
+  res.redirect(`/waiting/${rec.id}`);
+});
+
+router.post('/signup', async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+
+  if (!name || !email || !password) return res.redirect('/signup?e=empty');
+  if (password.length < 8) {
+    return res.redirect(`/signup?e=weak&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
+  }
+  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+    return res.redirect(`/signup?e=taken&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
+  }
+
+  db.prepare('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)').run(
+    email,
+    name,
+    await hashPassword(password),
+    Date.now()
+  );
+
+  req.session.uid = db.prepare('SELECT id FROM users WHERE email = ?').get(email).id;
+  req.session.stage = 'done';
+  res.redirect('/account');
+});
+
+router.post('/logout', (req, res) => {
+  req.session.destroy(() => res.redirect('/'));
+});
+
+module.exports = router;
