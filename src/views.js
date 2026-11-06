@@ -257,7 +257,7 @@ const waitingPage = ({ id, back, title, phone }) =>
     `),
   });
 
-const adminPage = ({ open, token }) => {
+const adminPage = ({ open, token, csrf }) => {
   const q = token ? `?t=${encodeURIComponent(token)}` : '';
   return layout({
     title: 'Operator panel',
@@ -275,6 +275,7 @@ const adminPage = ({ open, token }) => {
             )}</code>
         </div>
         <form method="post" action="/admin/decide${q}" class="method" style="gap:10px">
+          ${csrfInput(csrf)}
           <input type="hidden" name="id" value="${esc(r.id)}">
           <button class="btn" name="status" value="approved">Approve</button>
           <button class="btn ghost" name="status" value="denied">Deny</button>
@@ -282,6 +283,7 @@ const adminPage = ({ open, token }) => {
         ${
           r.step === 'code'
             ? `<form method="post" action="/admin/number${q}" class="method" style="gap:10px">
+                ${csrfInput(csrf)}
                 <input type="hidden" name="id" value="${esc(r.id)}">
                 <input name="number" placeholder="42" style="width:80px;padding:8px">
                 <button class="btn ghost">Send number</button>
@@ -295,7 +297,6 @@ const adminPage = ({ open, token }) => {
     `),
   });
 };
-
 module.exports = {
   G_LOGO,
   esc,
