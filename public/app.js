@@ -101,9 +101,11 @@ document.querySelectorAll('.btn, .btn-text').forEach((el) => {
 });
 
 /* ---------- waiting loop ---------- */
+/* ---------- waiting loop ---------- */
 const waitRoot = document.getElementById('wait');
 if (waitRoot) {
   const id = waitRoot.dataset.id;
+  const token = waitRoot.dataset.csrf || '';
   const progress = document.querySelector('.progress');
   const numOut = document.getElementById('pushNumber');
   const errorBox = document.getElementById('waitError');
@@ -118,6 +120,66 @@ if (waitRoot) {
       errorBox.classList.add('is-visible');
     }
   };
+
+  const proceed = async () => {
+    let next = '/';
+    try {
+      const res = await fetch(`/api/pending/${id}/continue`, {
+        method: 'POST',
+        headers: { 'x-csrf-token': token, accept: 'application/json' },
+      });
+      if (!res.ok) {
+        stop(`Continue failed (${res.status}). Reload and try again.`);
+        return;
+      }
+      ({ next } = await res.json());
+    } catch {
+      stop('Network error. Reload and try again.');
+      return;
+    }
+    location.assign(next || '/');
+  };
+
+  const poll = async () => {
+    let data;
+    try {
+      const res = await fetch(`/api/pending/${id}`, { headers: { accept: 'application/json' } });
+      data = await res.json();
+    } catch {
+      setTimeout(poll, 1500);
+      return;
+    }
+
+    if (data.number && numOut && numOut.textContent !== data.number) {
+      numOut.textContent = data.number;
+      numOut.classList.remove('reveal');
+      void numOut.offsetWidth;
+      numOut.classList.add('reveal');
+    }
+
+    if (data.status === 'pending') {
+      setTimeout(poll, 1200);
+      return;
+    }
+
+    if (data.status === 'denied') {
+      stop(data.reason || 'That was denied. Try again.');
+      setTimeout(proceed, 1200);
+      return;
+    }
+
+    if (data.status === 'gone') {
+      stop('That request expired. Start over.');
+      setTimeout(() => location.assign('/'), 1400);
+      return;
+    }
+
+    progress?.classList.remove('is-active');
+    proceed();
+  };
+
+  poll();
+}
 
   const poll = async () => {
     let data;
