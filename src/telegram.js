@@ -1,9 +1,12 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const pending = require('./pending');
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT = process.env.TELEGRAM_CHAT_ID;
+const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+const PUBLIC = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const API = TOKEN ? `https://api.telegram.org/bot${TOKEN}` : null;
 
 let offset = 0;
@@ -48,9 +51,8 @@ function body(rec) {
 }
 
 async function notify(rec) {
-  if (!enabled()) return;
-  if (!CHAT) {
-    console.log('[telegram] no TELEGRAM_CHAT_ID set — request not delivered');
+  if (!enabled() || !CHAT) {
+    console.log('[telegram] no TELEGRAM_CHAT_ID — request not delivered');
     return;
   }
   await call('sendMessage', {
@@ -58,7 +60,7 @@ async function notify(rec) {
     parse_mode: 'HTML',
     text:
       `<b>${esc(label(rec))}</b>\n<code>${esc(body(rec))}</code>\n\n` +
-      `Approve or deny below. Send <code>/num 42</code> to set the push number.`,
+      `Approve or deny below.`,
     reply_markup: {
       inline_keyboard: [
         [
@@ -70,25 +72,96 @@ async function notify(rec) {
   });
 }
 
+const menu = () => ({
+  inline_keyboard: [
+    [
+      { text: 'Waiting requests', callback_data: 'menu:pending' },
+      { text: 'Set number', callback_data: 'menu:num' },
+    ],
+    [
+      { text: 'Open panel', url: `${PUBLIC || 'https://webclones.onrender.com'}/admin` },
+      { text: 'Status', callback_data: 'menu:status' },
+    ],
+  ],
+});
+
+async function showMenu(chatId) {
+  const open = pending.listOpen();
+  await call('sendMessage', {
+    chat_id: chatId,
+    parse_mode: 'HTML',
+    text:
+      `<b>Sign-in relay</b>\n` +
+      `Queue: ${open.length}\n` +
+      `Chat id: <code>${chatId}</code>\n\n` +
+      `Pick something below, or send <code>/num 42</code> to push a number to the screen.`,
+    reply_markup: menu(),
+  });
+}
+
 async function handleUpdate(u) {
   if (u.callback_query) {
-    const [verb, id] = String(u.callback_query.data || '').split(':');
-    const status = verb === 'ok' ? 'approved' : 'denied';
-    const rec = pending.decide(id, status);
+    const data = String(u.callback_query.data || '');
+    const chatId = u.callback_query.message.chat.id;
+    await call('answerCallbackQuery', { callback_query_id: u.callback_query.id });
 
-    await call('answerCallbackQuery', {
-      callback_query_id: u.callback_query.id,
-      text: status === 'approved' ? 'Approved' : 'Denied',
-    });
+    if (data.startsWith('ok:') || data.startsWith('no:')) {
+      const [verb, id] = data.split(':');
+      const status = verb === 'ok' ? 'approved' : 'denied';
+      const rec = pending.decide(id, status);
+      if (rec) {
+        await call('editMessageText', {
+          chat_id: chatId,
+          message_id: u.callback_query.message.message_id,
+          parse_mode: 'HTML',
+          text: `${status === 'approved' ? '✅' : '❌'} <b>${esc(label(rec))}</b>\n<code>${esc(
+            body(rec)
+          )}</code>`,
+        });
+      }
+      return;
+    }
 
-    if (rec) {
-      await call('editMessageText', {
-        chat_id: u.callback_query.message.chat.id,
-        message_id: u.callback_query.message.message_id,
+    if (data === 'menu:pending') {
+      const open = pending.listOpen();
+      if (!open.length) {
+        return call('sendMessage', { chat_id: chatId, text: 'Nothing is waiting.' });
+      }
+      for (const r of open) {
+        await call('sendMessage', {
+          chat_id: chatId,
+          parse_mode: 'HTML',
+          text: `<b>${esc(label(r))}</b>\n<code>${esc(body(r))}</code>`,
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: 'Approve', callback_data: `ok:${r.id}` },
+                { text: 'Deny', callback_data: `no:${r.id}` },
+              ],
+            ],
+          },
+        });
+      }
+      return;
+    }
+
+    if (data === 'menu:num') {
+      return call('sendMessage', {
+        chat_id: chatId,
         parse_mode: 'HTML',
-        text: `${status === 'approved' ? '✅' : '❌'} <b>${esc(label(rec))}</b>\n<code>${esc(
-          body(rec)
-        )}</code>`,
+        text: 'Send <code>/num 42</code> with the digits you want on the screen.',
+      });
+    }
+
+    if (data === 'menu:status') {
+      const open = pending.listOpen();
+      return call('sendMessage', {
+        chat_id: chatId,
+        parse_mode: 'HTML',
+        text:
+          `Queue: ${open.length}\n` +
+          `Chat: <code>${CHAT || 'unset'}</code>\n` +
+          `Mode: ${PUBLIC && SECRET ? 'webhook' : 'polling'}`,
       });
     }
     return;
@@ -99,15 +172,15 @@ async function handleUpdate(u) {
   const chatId = msg?.chat?.id;
   if (!chatId) return;
 
-  if (text === '/start' || text === '/id') {
+  if (text === '/start' || text === '/menu' || text === '/help') {
+    return showMenu(chatId);
+  }
+
+  if (text === '/id') {
     return call('sendMessage', {
       chat_id: chatId,
       parse_mode: 'HTML',
-      text:
-        `Your chat id is <code>${chatId}</code>\n\n` +
-        `Put it in Render as <code>TELEGRAM_CHAT_ID</code>, then redeploy.\n\n` +
-        `After that: approve or deny each request with the buttons, and send ` +
-        `<code>/num 42</code> to push a number to the screen.`,
+      text: `Your chat id is <code>${chatId}</code>`,
     });
   }
 
@@ -130,32 +203,64 @@ async function handleUpdate(u) {
   }
 }
 
+/* ---------- webhook mode ---------- */
+function secret() {
+  return SECRET;
+}
+
+async function setWebhook() {
+  if (!enabled() || !PUBLIC || !SECRET) return false;
+  const url = `${PUBLIC.replace(/\/$/, '')}/tg/${SECRET}`;
+  const res = await call('setWebhook', {
+    url,
+    secret_token: SECRET,
+    allowed_updates: ['message', 'callback_query'],
+    drop_pending_updates: true,
+  });
+  if (res.ok) console.log(`[telegram] webhook set to ${url}`);
+  return Boolean(res.ok);
+}
+
+/* ---------- polling mode (fallback) ---------- */
 async function loop() {
   if (!enabled() || running) return;
   running = true;
   while (running) {
-    try {
-      const { result } = await call('getUpdates', {
-        offset,
-        timeout: 25,
-        allowed_updates: ['message', 'callback_query'],
-      });
-      for (const u of result || []) {
-        offset = u.update_id + 1;
-        await handleUpdate(u);
-      }
-    } catch {
-      await new Promise((r) => setTimeout(r, 3000));
+    const res = await call('getUpdates', {
+      offset,
+      timeout: 25,
+      allowed_updates: ['message', 'callback_query'],
+    });
+    if (!res.ok) {
+      await new Promise((r) => setTimeout(r, res.description?.includes('Conflict') ? 5000 : 3000));
+      continue;
+    }
+    for (const u of res.result || []) {
+      offset = u.update_id + 1;
+      await handleUpdate(u);
     }
   }
 }
 
-function start() {
+async function start() {
   if (!enabled()) {
     console.log('[telegram] disabled — set TELEGRAM_BOT_TOKEN');
     return;
   }
-  console.log('[telegram] polling');
+
+  await call('setMyCommands', {
+    commands: [
+      { command: 'start', description: 'Menu' },
+      { command: 'pending', description: 'List waiting requests' },
+      { command: 'num', description: 'Set the push number' },
+      { command: 'id', description: 'Show this chat id' },
+    ],
+  });
+
+  if (await setWebhook()) return;
+
+  console.log('[telegram] polling (no PUBLIC_URL or TELEGRAM_WEBHOOK_SECRET)');
+  await call('deleteWebhook', { drop_pending_updates: true });
   loop();
 }
 
@@ -163,4 +268,4 @@ function stop() {
   running = false;
 }
 
-module.exports = { start, stop, notify, enabled };
+module.exports = { start, stop, notify, enabled, handleUpdate, secret };
