@@ -13,17 +13,11 @@ const pending = require('./pending');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-if (typeof security.csrf !== 'function') {
-  throw new Error('src/security.js must export a csrf middleware');
-}
-if (typeof security.authLimiter !== 'function') {
-  throw new Error('src/security.js must export an authLimiter middleware');
-}
+if (typeof security.csrf !== 'function') throw new Error('security.js must export csrf');
+if (typeof security.authLimiter !== 'function') throw new Error('security.js must export authLimiter');
 
 function mount(prefix, router, label) {
-  if (typeof router !== 'function') {
-    throw new Error(`${label} did not export a function — check its module.exports`);
-  }
+  if (typeof router !== 'function') throw new Error(`${label} did not export a function`);
   app.use(prefix, router);
 }
 
@@ -31,6 +25,8 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+mount('/', require('./routes/telegram'), 'src/routes/telegram.js');
 
 app.use(
   session({
