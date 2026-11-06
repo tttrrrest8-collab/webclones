@@ -175,7 +175,7 @@ const passwordPage = ({ csrf, email, name, error }) =>
     ),
   });
 
-const challengePage = ({ csrf, error, code }) =>
+const challengePage = ({ csrf, error }) =>
   layout({
     title: '2-Step Verification',
     content: split(
@@ -187,11 +187,10 @@ const challengePage = ({ csrf, error, code }) =>
         ${codeBoxes()}
         ${errorBox(ERRORS[error] || '')}
         <p class="hint">Tap Yes on the notification, then type the two digits.</p>
-        <form class="resend-form" method="post" action="/api/auth/code/resend">
-          ${csrfInput(csrf)}
-          <button class="btn-text small" type="submit">Resend code</button>
-        </form>
-        <div class="row end"><button class="btn" type="submit">Next</button></div>
+        <div class="row">
+          <button class="btn-text small" type="submit" formaction="/api/auth/code/resend" formnovalidate>Resend code</button>
+          <button class="btn" type="submit">Next</button>
+        </div>
       </form>`
     ),
   });
