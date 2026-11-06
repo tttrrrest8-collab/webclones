@@ -5,6 +5,7 @@ require('dotenv').config();
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
+const cookieParser = require('cookie-parser');
 
 const security = require('./security');
 const telegram = require('./telegram');
@@ -16,6 +17,7 @@ const PORT = process.env.PORT || 3000;
 app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
+app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use(
@@ -33,7 +35,7 @@ app.use(
   })
 );
 
-app.use(security.csrf);
+app.use(security.csrfToken);
 app.use('/api/auth', security.authLimiter, require('./routes/auth'));
 app.use(require('./routes/gate'));
 app.use(require('./routes/pages'));
