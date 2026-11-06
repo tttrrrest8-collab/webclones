@@ -3,7 +3,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 
-const db = require('../db');
+const db = require('./db');
 const pending = require('../pending');
 const gate = require('../gate');
 const views = require('../views');
