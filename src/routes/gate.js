@@ -20,6 +20,7 @@ router.get('/waiting/:id', (req, res) => {
       back: rec.payload.back || '/',
       title: rec.payload.title || 'Checking with the operator',
       phone: rec.step === 'code',
+      csrf: res.locals.csrf,
     })
   );
 });
