@@ -5,7 +5,6 @@ require('dotenv').config();
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
-const cookieParser = require('cookie-parser');
 
 const security = require('./security');
 const telegram = require('./telegram');
@@ -14,10 +13,23 @@ const pending = require('./pending');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+if (typeof security.csrf !== 'function') {
+  throw new Error('src/security.js must export a csrf middleware');
+}
+if (typeof security.authLimiter !== 'function') {
+  throw new Error('src/security.js must export an authLimiter middleware');
+}
+
+function mount(prefix, router, label) {
+  if (typeof router !== 'function') {
+    throw new Error(`${label} did not export a function — check its module.exports`);
+  }
+  app.use(prefix, router);
+}
+
 app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
-app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use(
@@ -35,10 +47,12 @@ app.use(
   })
 );
 
-app.use(security.csrfToken);
-app.use('/api/auth', security.authLimiter, require('./routes/auth'));
-app.use(require('./routes/gate'));
-app.use(require('./routes/pages'));
+app.use(security.csrf);
+
+mount('/api/auth', security.authLimiter, 'security.authLimiter');
+mount('/api/auth', require('./routes/auth'), 'src/routes/auth.js');
+mount('/', require('./routes/gate'), 'src/routes/gate.js');
+mount('/', require('./routes/pages'), 'src/routes/pages.js');
 
 app.use((req, res) => res.status(404).send('Not found'));
 app.use((err, req, res, next) => {
