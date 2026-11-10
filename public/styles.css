@@ -898,3 +898,71 @@ html[data-theme="dark"] .btn .ripple { background: #062e6f; }
   .progress::before { transform: scaleX(.6); }
 }
 
+/* ---------- geometry correction to match the reference ---------- */
+.shell {
+  padding: clamp(28px, 5vw, 64px) clamp(16px, 2.4vw, 32px);
+}
+
+.card {
+  width: min(1200px, 100%);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 3.6vw, 48px);
+  padding: clamp(28px, 3vw, 48px);
+  border-radius: 28px;
+}
+
+.card.single {
+  width: min(640px, 100%);
+  grid-template-columns: 1fr;
+}
+
+.col-right { padding-top: clamp(40px, 7.4vw, 112px); }
+
+.logo { margin-bottom: clamp(20px, 2.4vw, 40px); }
+.g { width: clamp(32px, 2.6vw, 44px); height: auto; }
+
+h1 {
+  font-size: clamp(28px, 2.9vw, 52px);
+  line-height: 1.1;
+  letter-spacing: -.4px;
+  margin-bottom: 8px;
+}
+
+.sub { font-size: clamp(14px, 1.05vw, 16px); line-height: 1.5; }
+
+.field { margin-bottom: 16px; }
+
+.field input {
+  height: 56px;
+  padding: 0 16px;
+  font-size: 16px;
+  border-radius: 4px;
+}
+
+.field label { left: 12px; font-size: 16px; }
+
+.field input:focus + label,
+.field input:not(:placeholder-shown) + label { font-size: 12px; }
+
+.link,
+.guest { font-size: 14px; }
+
+.guest { margin: 12px 0 0; line-height: 1.6; }
+
+.row { margin-top: 40px; }
+
+.btn { min-height: 40px; padding: 0 24px; font-size: 14px; }
+.btn-text { font-size: 14px; }
+
+.foot {
+  max-width: 1200px;
+  font-size: 12px;
+  padding-top: 32px;
+}
+
+@media (max-width: 1200px) {
+  .card { grid-template-columns: 1fr; gap: 24px; padding: 28px 24px; }
+  .col-right { padding-top: 0; }
+  h1 { font-size: 30px; }
+}
