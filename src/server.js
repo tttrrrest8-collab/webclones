@@ -26,6 +26,7 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
+/* webhook — no session, no csrf */
 mount('/', require('./routes/telegram'), 'src/routes/telegram.js');
 
 app.use(
@@ -43,11 +44,14 @@ app.use(
   })
 );
 
+/* waiting screen, poll, continue and the panel sit above csrf */
+mount('/', require('./routes/gate'), 'src/routes/gate.js');
+
+/* csrf applies only to the auth forms and the GET pages */
 app.use(security.csrf);
 
 mount('/api/auth', security.authLimiter, 'security.authLimiter');
 mount('/api/auth', require('./routes/auth'), 'src/routes/auth.js');
-mount('/', require('./routes/gate'), 'src/routes/gate.js');
 mount('/', require('./routes/pages'), 'src/routes/pages.js');
 
 app.use((req, res) => res.status(404).send('Not found'));
