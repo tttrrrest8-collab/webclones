@@ -966,3 +966,22 @@ h1 {
   .col-right { padding-top: 0; }
   h1 { font-size: 30px; }
 }
+
+.card.single {
+  width: min(560px, 100%);
+  min-height: 0;
+  padding: 0 0 32px;
+}
+
+.card.single .progress { margin: 0; }
+
+.card.single h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  margin: 32px 32px 8px;
+}
+
+.card.single .sub { font-size: 15px; margin: 0 32px; }
+.card.single .row { margin: 28px 32px 0; }
+.card.single .phone { margin: 24px auto 0; }
+.card.single .error { margin: 16px 32px 0; }
