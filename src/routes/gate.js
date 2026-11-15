@@ -3,22 +3,26 @@
 const express = require('express');
 const crypto = require('node:crypto');
 
-const db = require('../db');
+const { one } = require('../db');
 const pending = require('../pending');
 const gate = require('../gate');
 const views = require('../views');
 
 const router = express.Router();
 
-function advance(req, rec) {
+const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+async function advance(req, rec) {
   if (rec.step === 'email') {
     const user = rec.payload.userId
-      ? db.prepare('SELECT id, email FROM users WHERE id = ?').get(rec.payload.userId)
+      ? await one('SELECT id, email FROM users WHERE id = $1', [rec.payload.userId])
       : null;
+
     if (!user) {
-      pending.decide(rec.id, 'denied', 'No account with that email');
+      await pending.decide(rec.id, 'denied', 'No account with that email');
       return '/?e=nouser';
     }
+
     req.session.uid = user.id;
     req.session.stage = 'password';
     return `/password?u=${encodeURIComponent(user.email)}`;
@@ -37,59 +41,71 @@ function advance(req, rec) {
   return '/';
 }
 
-router.get('/waiting/:id', (req, res) => {
-  const rec = pending.get(req.params.id);
-  if (!rec) return res.redirect('/');
+router.get(
+  '/waiting/:id',
+  ah(async (req, res) => {
+    const rec = await pending.get(req.params.id);
+    if (!rec) return res.redirect('/');
 
-  if (rec.status === 'denied') {
-    return res.send(
+    if (rec.status === 'denied') {
+      return res.send(
+        views.waitingPage({
+          id: rec.id,
+          back: rec.payload.back || '/',
+          title: rec.payload.title || 'Checking',
+          phone: false,
+          csrf: res.locals.csrf,
+          denied: rec.reason || 'That was denied. Try again.',
+          refresh: 0,
+        })
+      );
+    }
+
+    if (rec.status === 'approved') return res.redirect(await advance(req, rec));
+
+    res.send(
       views.waitingPage({
         id: rec.id,
         back: rec.payload.back || '/',
-        title: rec.payload.title || 'Checking',
-        phone: false,
+        title: rec.payload.title || 'Checking with the operator',
+        phone: rec.step === 'code',
         csrf: res.locals.csrf,
-        denied: rec.reason || 'That was denied. Try again.',
-        refresh: 0,
+        refresh: 2,
       })
     );
-  }
+  })
+);
 
-  if (rec.status === 'approved') return res.redirect(advance(req, rec));
+router.get(
+  '/api/pending/:id',
+  ah(async (req, res) => {
+    const rec = await pending.get(req.params.id);
+    if (!rec) return res.json({ status: 'gone' });
+    res.json(gate.verdict(rec));
+  })
+);
 
-  res.send(
-    views.waitingPage({
-      id: rec.id,
-      back: rec.payload.back || '/',
-      title: rec.payload.title || 'Checking with the operator',
-      phone: rec.step === 'code',
-      csrf: res.locals.csrf,
-      refresh: 2,
-    })
-  );
-});
+router.post(
+  '/api/pending/:id/continue',
+  ah(async (req, res) => {
+    const rec = await pending.get(req.params.id);
+    if (!rec) return res.json({ next: '/' });
 
-router.get('/api/pending/:id', (req, res) => {
-  const rec = pending.get(req.params.id);
-  if (!rec) return res.json({ status: 'gone' });
-  res.json(gate.verdict(rec));
-});
+    if (rec.status === 'denied') return res.json({ next: rec.payload.back || '/', denied: true });
+    if (rec.status !== 'approved') return res.json({ next: null, pending: true });
 
-router.post('/api/pending/:id/continue', (req, res) => {
-  const rec = pending.get(req.params.id);
-  if (!rec) return res.json({ next: '/' });
+    res.json({ next: await advance(req, rec) });
+  })
+);
 
-  if (rec.status === 'denied') return res.json({ next: rec.payload.back || '/', denied: true });
-  if (rec.status !== 'approved') return res.json({ next: null, pending: true });
-
-  res.json({ next: advance(req, rec) });
-});
-
-router.get('/api/pending/:id/raw', (req, res) => {
-  const rec = pending.get(req.params.id);
-  if (!rec) return res.status(404).json({ error: 'no such pending' });
-  res.json({ id: rec.id, step: rec.step, status: rec.status, number: rec.number });
-});
+router.get(
+  '/api/pending/:id/raw',
+  ah(async (req, res) => {
+    const rec = await pending.get(req.params.id);
+    if (!rec) return res.status(404).json({ error: 'no such pending' });
+    res.json({ id: rec.id, step: rec.step, status: rec.status, number: rec.number });
+  })
+);
 
 function authed(req) {
   const want = process.env.ADMIN_TOKEN || '';
@@ -105,20 +121,29 @@ router.use('/admin', (req, res, next) => {
   next();
 });
 
-router.get('/admin', (req, res) => {
-  res.send(views.adminPage({ open: pending.listOpen(), token: req.query.t || '' }));
-});
+router.get(
+  '/admin',
+  ah(async (req, res) => {
+    res.send(views.adminPage({ open: await pending.listOpen(), token: req.query.t || '' }));
+  })
+);
 
-router.post('/admin/decide', (req, res) => {
-  const { id, status, reason } = req.body;
-  pending.decide(id, status === 'approved' ? 'approved' : 'denied', reason || null);
-  res.redirect(`/admin${req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : ''}`);
-});
+router.post(
+  '/admin/decide',
+  ah(async (req, res) => {
+    const { id, status, reason } = req.body;
+    await pending.decide(id, status === 'approved' ? 'approved' : 'denied', reason || null);
+    res.redirect(`/admin${req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : ''}`);
+  })
+);
 
-router.post('/admin/number', (req, res) => {
-  const { id, number } = req.body;
-  if (id && number) pending.setNumber(id, number);
-  res.redirect(`/admin${req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : ''}`);
-});
+router.post(
+  '/admin/number',
+  ah(async (req, res) => {
+    const { id, number } = req.body;
+    if (id && number) await pending.setNumber(id, number);
+    res.redirect(`/admin${req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : ''}`);
+  })
+);
 
 module.exports = router;
