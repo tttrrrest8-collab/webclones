@@ -10,7 +10,6 @@ const views = require('../views');
 
 const router = express.Router();
 
-/* promote an approved record and return where to go */
 function advance(req, rec) {
   if (rec.step === 'email') {
     const user = rec.payload.userId
@@ -38,7 +37,6 @@ function advance(req, rec) {
   return '/';
 }
 
-/* ---------- waiting screen ---------- */
 router.get('/waiting/:id', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.redirect('/');
@@ -57,9 +55,7 @@ router.get('/waiting/:id', (req, res) => {
     );
   }
 
-  if (rec.status === 'approved') {
-    return res.redirect(advance(req, rec));
-  }
+  if (rec.status === 'approved') return res.redirect(advance(req, rec));
 
   res.send(
     views.waitingPage({
@@ -73,37 +69,28 @@ router.get('/waiting/:id', (req, res) => {
   );
 });
 
-/* ---------- poll (used by the script, not required) ---------- */
 router.get('/api/pending/:id', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.json({ status: 'gone' });
   res.json(gate.verdict(rec));
 });
 
-/* ---------- continue ---------- */
 router.post('/api/pending/:id/continue', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.json({ next: '/' });
 
-  if (rec.status === 'denied') {
-    return res.json({ next: rec.payload.back || '/', denied: true });
-  }
-
-  if (rec.status !== 'approved') {
-    return res.json({ next: null, pending: true });
-  }
+  if (rec.status === 'denied') return res.json({ next: rec.payload.back || '/', denied: true });
+  if (rec.status !== 'approved') return res.json({ next: null, pending: true });
 
   res.json({ next: advance(req, rec) });
 });
 
-/* ---------- debug ---------- */
 router.get('/api/pending/:id/raw', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.status(404).json({ error: 'no such pending' });
   res.json({ id: rec.id, step: rec.step, status: rec.status, number: rec.number });
 });
 
-/* ---------- panel auth ---------- */
 function authed(req) {
   const want = process.env.ADMIN_TOKEN || '';
   if (!want) return true;
@@ -119,12 +106,7 @@ router.use('/admin', (req, res, next) => {
 });
 
 router.get('/admin', (req, res) => {
-  res.send(
-    views.adminPage({
-      open: pending.listOpen(),
-      token: req.query.t || '',
-    })
-  );
+  res.send(views.adminPage({ open: pending.listOpen(), token: req.query.t || '' }));
 });
 
 router.post('/admin/decide', (req, res) => {
