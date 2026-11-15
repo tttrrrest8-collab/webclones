@@ -1,6 +1,5 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const pending = require('./pending');
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
@@ -58,9 +57,7 @@ async function notify(rec) {
   await call('sendMessage', {
     chat_id: CHAT,
     parse_mode: 'HTML',
-    text:
-      `<b>${esc(label(rec))}</b>\n<code>${esc(body(rec))}</code>\n\n` +
-      `Approve or deny below.`,
+    text: `<b>${esc(label(rec))}</b>\n<code>${esc(body(rec))}</code>\n\nApprove or deny below.`,
     reply_markup: {
       inline_keyboard: [
         [
@@ -91,9 +88,7 @@ async function showMenu(chatId) {
     chat_id: chatId,
     parse_mode: 'HTML',
     text:
-      `<b>Sign-in relay</b>\n` +
-      `Queue: ${open.length}\n` +
-      `Chat id: <code>${chatId}</code>\n\n` +
+      `<b>Sign-in relay</b>\nQueue: ${open.length}\nChat id: <code>${chatId}</code>\n\n` +
       `Pick something below, or send <code>/num 42</code> to push a number to the screen.`,
     reply_markup: menu(),
   });
@@ -124,9 +119,7 @@ async function handleUpdate(u) {
 
     if (data === 'menu:pending') {
       const open = pending.listOpen();
-      if (!open.length) {
-        return call('sendMessage', { chat_id: chatId, text: 'Nothing is waiting.' });
-      }
+      if (!open.length) return call('sendMessage', { chat_id: chatId, text: 'Nothing is waiting.' });
       for (const r of open) {
         await call('sendMessage', {
           chat_id: chatId,
@@ -154,14 +147,10 @@ async function handleUpdate(u) {
     }
 
     if (data === 'menu:status') {
-      const open = pending.listOpen();
       return call('sendMessage', {
         chat_id: chatId,
         parse_mode: 'HTML',
-        text:
-          `Queue: ${open.length}\n` +
-          `Chat: <code>${CHAT || 'unset'}</code>\n` +
-          `Mode: ${PUBLIC && SECRET ? 'webhook' : 'polling'}`,
+        text: `Queue: ${pending.listOpen().length}\nChat: <code>${CHAT || 'unset'}</code>`,
       });
     }
     return;
@@ -172,9 +161,7 @@ async function handleUpdate(u) {
   const chatId = msg?.chat?.id;
   if (!chatId) return;
 
-  if (text === '/start' || text === '/menu' || text === '/help') {
-    return showMenu(chatId);
-  }
+  if (text === '/start' || text === '/menu' || text === '/help') return showMenu(chatId);
 
   if (text === '/id') {
     return call('sendMessage', {
@@ -203,7 +190,6 @@ async function handleUpdate(u) {
   }
 }
 
-/* ---------- webhook mode ---------- */
 function secret() {
   return SECRET;
 }
@@ -221,7 +207,6 @@ async function setWebhook() {
   return Boolean(res.ok);
 }
 
-/* ---------- polling mode (fallback) ---------- */
 async function loop() {
   if (!enabled() || running) return;
   running = true;
@@ -259,7 +244,7 @@ async function start() {
 
   if (await setWebhook()) return;
 
-  console.log('[telegram] polling (no PUBLIC_URL or TELEGRAM_WEBHOOK_SECRET)');
+  console.log('[telegram] polling');
   await call('deleteWebhook', { drop_pending_updates: true });
   loop();
 }
