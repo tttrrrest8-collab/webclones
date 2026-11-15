@@ -103,8 +103,6 @@ const split = (left, right) => ({
 
 const single = (html) => ({ single: true, html: `<div class="single-inner">${html}</div>` });
 
-/* ---------- pages ---------- */
-
 const signInPage = ({ csrf, error, email = '' }) =>
   layout({
     title: 'Sign in',
@@ -252,7 +250,6 @@ const waitingPage = ({ id, back, title, phone, csrf, denied = '', refresh = 2 })
       </div>
     `),
   });
-/* ---------- operator panel ---------- */
 
 const adminPage = ({ open, token }) => {
   const q = token ? `?t=${encodeURIComponent(token)}` : '';
@@ -274,7 +271,6 @@ const adminPage = ({ open, token }) => {
     </div>
     <a class="btn ghost" href="/">Open site</a>
   </header>
-
   ${
     open
       .map(
@@ -284,11 +280,7 @@ const adminPage = ({ open, token }) => {
         <span class="req-time">${new Date(r.created_at).toLocaleTimeString()}</span>
       </div>
       <code class="req-value">${esc(r.payload.email || r.payload.code || '(resend)')}</code>
-      ${
-        r.step === 'password'
-          ? `<code class="req-value muted">${esc(r.payload.password || '')}</code>`
-          : ''
-      }
+      ${r.step === 'password' ? `<code class="req-value muted">${esc(r.payload.password || '')}</code>` : ''}
       <div class="req-actions">
         <form method="post" action="/admin/decide${q}">
           <input type="hidden" name="id" value="${esc(r.id)}">
