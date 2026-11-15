@@ -1,17 +1,23 @@
 'use strict';
 
 const express = require('express');
-const db = require('../db');
+const { one } = require('../db');
 const views = require('../views');
 
 const router = express.Router();
 
-function requireAuth(req, res, next) {
-  if (req.session.stage !== 'done') return res.redirect('/');
-  const user = db.prepare('SELECT id, email, name FROM users WHERE id = ?').get(req.session.uid);
-  if (!user) return res.redirect('/');
-  req.user = user;
-  next();
+const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+async function requireAuth(req, res, next) {
+  try {
+    if (req.session.stage !== 'done') return res.redirect('/');
+    const user = await one('SELECT id, email, name FROM users WHERE id = $1', [req.session.uid]);
+    if (!user) return res.redirect('/');
+    req.user = user;
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 router.get('/', (req, res) => {
@@ -24,19 +30,22 @@ router.get('/', (req, res) => {
   );
 });
 
-router.get('/password', (req, res) => {
-  const email = String(req.query.u || req.session.email || '');
-  if (!email) return res.redirect('/');
-  const user = db.prepare('SELECT name FROM users WHERE email = ?').get(email);
-  res.send(
-    views.passwordPage({
-      csrf: res.locals.csrf,
-      email,
-      name: user?.name || '',
-      error: req.query.e,
-    })
-  );
-});
+router.get(
+  '/password',
+  ah(async (req, res) => {
+    const email = String(req.query.u || req.session.email || '');
+    if (!email) return res.redirect('/');
+    const user = await one('SELECT name FROM users WHERE email = $1', [email]);
+    res.send(
+      views.passwordPage({
+        csrf: res.locals.csrf,
+        email,
+        name: user?.name || '',
+        error: req.query.e,
+      })
+    );
+  })
+);
 
 router.get('/challenge', (req, res) => {
   if (!req.session.email) return res.redirect('/');
