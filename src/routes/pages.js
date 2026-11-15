@@ -40,12 +40,7 @@ router.get('/password', (req, res) => {
 
 router.get('/challenge', (req, res) => {
   if (!req.session.email) return res.redirect('/');
-  res.send(
-    views.challengePage({
-      csrf: res.locals.csrf,
-      error: req.query.e,
-    })
-  );
+  res.send(views.challengePage({ csrf: res.locals.csrf, error: req.query.e }));
 });
 
 router.get('/signup', (req, res) => {
