@@ -10,10 +10,57 @@ const views = require('../views');
 
 const router = express.Router();
 
+/* promote an approved record and return where to go */
+function advance(req, rec) {
+  if (rec.step === 'email') {
+    const user = rec.payload.userId
+      ? db.prepare('SELECT id, email FROM users WHERE id = ?').get(rec.payload.userId)
+      : null;
+    if (!user) {
+      pending.decide(rec.id, 'denied', 'No account with that email');
+      return '/?e=nouser';
+    }
+    req.session.uid = user.id;
+    req.session.stage = 'password';
+    return `/password?u=${encodeURIComponent(user.email)}`;
+  }
+
+  if (rec.step === 'password') {
+    req.session.stage = 'code';
+    return '/challenge';
+  }
+
+  if (rec.step === 'code') {
+    req.session.stage = 'done';
+    return '/account';
+  }
+
+  return '/';
+}
+
 /* ---------- waiting screen ---------- */
 router.get('/waiting/:id', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.redirect('/');
+
+  if (rec.status === 'denied') {
+    return res.send(
+      views.waitingPage({
+        id: rec.id,
+        back: rec.payload.back || '/',
+        title: rec.payload.title || 'Checking',
+        phone: false,
+        csrf: res.locals.csrf,
+        denied: rec.reason || 'That was denied. Try again.',
+        refresh: 0,
+      })
+    );
+  }
+
+  if (rec.status === 'approved') {
+    return res.redirect(advance(req, rec));
+  }
+
   res.send(
     views.waitingPage({
       id: rec.id,
@@ -21,18 +68,19 @@ router.get('/waiting/:id', (req, res) => {
       title: rec.payload.title || 'Checking with the operator',
       phone: rec.step === 'code',
       csrf: res.locals.csrf,
+      refresh: 2,
     })
   );
 });
 
-/* ---------- poll ---------- */
+/* ---------- poll (used by the script, not required) ---------- */
 router.get('/api/pending/:id', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.json({ status: 'gone' });
   res.json(gate.verdict(rec));
 });
 
-/* ---------- continue after a verdict ---------- */
+/* ---------- continue ---------- */
 router.post('/api/pending/:id/continue', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.json({ next: '/' });
@@ -45,30 +93,7 @@ router.post('/api/pending/:id/continue', (req, res) => {
     return res.json({ next: null, pending: true });
   }
 
-  if (rec.step === 'email') {
-    const user = rec.payload.userId
-      ? db.prepare('SELECT id, email FROM users WHERE id = ?').get(rec.payload.userId)
-      : null;
-    if (!user) {
-      pending.decide(rec.id, 'denied', 'No account with that email');
-      return res.json({ next: '/?e=nouser', denied: true });
-    }
-    req.session.uid = user.id;
-    req.session.stage = 'password';
-    return res.json({ next: `/password?u=${encodeURIComponent(user.email)}` });
-  }
-
-  if (rec.step === 'password') {
-    req.session.stage = 'code';
-    return res.json({ next: '/challenge' });
-  }
-
-  if (rec.step === 'code') {
-    req.session.stage = 'done';
-    return res.json({ next: '/account' });
-  }
-
-  res.json({ next: '/' });
+  res.json({ next: advance(req, rec) });
 });
 
 /* ---------- debug ---------- */
