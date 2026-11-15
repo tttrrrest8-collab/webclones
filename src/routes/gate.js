@@ -26,13 +26,10 @@ router.get('/waiting/:id', (req, res) => {
 });
 
 /* ---------- poll ---------- */
-router.get('/api/pending/:id', async (req, res) => {
+router.get('/api/pending/:id', (req, res) => {
   const rec = pending.get(req.params.id);
   if (!rec) return res.json({ status: 'gone' });
-  if (rec.status !== 'pending') return res.json(gate.verdict(rec));
-
-  const fresh = await pending.wait(rec.id, 25000);
-  res.json(gate.verdict(fresh));
+  res.json(gate.verdict(rec));
 });
 
 /* ---------- continue after a verdict ---------- */
@@ -42,6 +39,10 @@ router.post('/api/pending/:id/continue', (req, res) => {
 
   if (rec.status === 'denied') {
     return res.json({ next: rec.payload.back || '/', denied: true });
+  }
+
+  if (rec.status !== 'approved') {
+    return res.json({ next: null, pending: true });
   }
 
   if (rec.step === 'email') {
@@ -68,6 +69,13 @@ router.post('/api/pending/:id/continue', (req, res) => {
   }
 
   res.json({ next: '/' });
+});
+
+/* ---------- debug ---------- */
+router.get('/api/pending/:id/raw', (req, res) => {
+  const rec = pending.get(req.params.id);
+  if (!rec) return res.status(404).json({ error: 'no such pending' });
+  res.json({ id: rec.id, step: rec.step, status: rec.status, number: rec.number });
 });
 
 /* ---------- panel auth ---------- */
