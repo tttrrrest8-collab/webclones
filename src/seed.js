@@ -1,20 +1,36 @@
+'use strict';
+
 require('dotenv').config();
-const crypto = require('crypto');
+
 const db = require('./db');
 const { hashPassword } = require('./security');
 
+const EMAIL = 'earnust@gmail.com';
+const NAME = 'Demo User';
+const PHONE = '+1555014821';
+const PASSWORD = 'Password123!';
+
 (async () => {
-  const email = 'earnust@gmail.com';
-  const password = 'Password123!';
-  const secret = crypto.randomBytes(20).toString('base64');
+  const hash = await hashPassword(PASSWORD);
 
-  db.prepare('DELETE FROM users WHERE email = ?').run(email);
-  db.prepare(`INSERT INTO users (email, name, phone, password_hash, totp_secret, created_at)
-              VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(email, 'Earnust', '+1555014821', await hashPassword(password), secret, Date.now());
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(EMAIL);
+  if (existing) {
+    db.prepare('UPDATE users SET name = ?, phone = ?, password_hash = ? WHERE id = ?').run(
+      NAME,
+      PHONE,
+      hash,
+      existing.id
+    );
+    console.log('updated', EMAIL);
+    return;
+  }
 
-  const uri = `otpauth://totp/${encodeURIComponent(email)}?secret=${secret.replace(/=+$/, '')}&issuer=Google%20clone`;
-  console.log(`seeded ${email} / ${password}`);
-  console.log('2FA is on. Add to an authenticator app:');
-  console.log(uri);
+  db.prepare('INSERT INTO users (email, name, phone, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    EMAIL,
+    NAME,
+    PHONE,
+    hash,
+    Date.now()
+  );
+  console.log('created', EMAIL);
 })();
