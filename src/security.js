@@ -3,6 +3,8 @@
 const crypto = require('node:crypto');
 
 const PARAMS = { N: 16384, r: 8, p: 1, keylen: 64 };
+const COOKIE = 'csrf';
+const MAX_AGE = 1000 * 60 * 60 * 12;
 
 function hashPassword(password) {
   return new Promise((resolve, reject) => {
@@ -29,17 +31,38 @@ function verifyPassword(password, stored) {
   });
 }
 
-function csrf(req, res, next) {
-  if (!req.session) return next();
-
-  if (!req.session.csrf) {
-    req.session.csrf = crypto.randomBytes(32).toString('hex');
+function readCookie(req, name) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    if (trimmed.slice(0, eq) === name) return decodeURIComponent(trimmed.slice(eq + 1));
   }
-  res.locals.csrf = req.session.csrf;
+  return null;
+}
+
+function csrf(req, res, next) {
+  let token = readCookie(req, COOKIE);
+
+  if (!token) {
+    token = crypto.randomBytes(32).toString('hex');
+    res.cookie(COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: MAX_AGE,
+      path: '/',
+    });
+  }
+
+  res.locals.csrf = token;
 
   if (req.method === 'POST') {
     const sent = String(req.body?._csrf || req.get('x-csrf-token') || '');
-    if (sent !== req.session.csrf) {
+    const a = Buffer.from(token);
+    const b = Buffer.from(sent);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       return res.status(403).send('Bad CSRF token. Reload and try again.');
     }
   }
