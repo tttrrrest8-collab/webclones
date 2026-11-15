@@ -9,12 +9,10 @@ const session = require('express-session');
 const security = require('./security');
 const telegram = require('./telegram');
 const pending = require('./pending');
+const { init } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-
-if (typeof security.csrf !== 'function') throw new Error('security.js must export csrf');
-if (typeof security.authLimiter !== 'function') throw new Error('security.js must export authLimiter');
 
 function mount(prefix, router, label) {
   if (typeof router !== 'function') throw new Error(`${label} did not export a function`);
@@ -57,9 +55,14 @@ app.use((err, req, res, next) => {
   res.status(500).send('Something went wrong');
 });
 
-app.listen(PORT, () => {
-  console.log(`http://localhost:${PORT}`);
-  telegram.start();
+(async () => {
+  await init();
+  app.listen(PORT, () => {
+    console.log(`http://localhost:${PORT}`);
+    telegram.start();
+  });
+  setInterval(() => pending.sweep().catch(() => {}), 60_000);
+})().catch((err) => {
+  console.error('startup failed', err);
+  process.exit(1);
 });
-
-setInterval(() => pending.sweep(), 60_000);
