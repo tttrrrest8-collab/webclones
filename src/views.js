@@ -1,6 +1,6 @@
 'use strict';
 
-const G_LOGO = `<svg class="g" width="48" height="48" viewBox="0 0 48 48" aria-label="Google">
+const G_LOGO = `<svg class="g" width="44" height="44" viewBox="0 0 48 48" aria-label="Google">
 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
 <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
 <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
@@ -21,7 +21,6 @@ const ERRORS = {
   taken: 'That email is already in use.',
   denied: 'The operator denied that. Try again.',
   gone: 'That request expired. Start over.',
-  captcha: 'Confirm you are not a robot first.',
 };
 
 const csrfInput = (token) =>
@@ -70,8 +69,7 @@ const codeBoxes = () => `
   ).join('')}
 </div>`;
 
-const devPanel = (code) =>
-  code ? `<div class="dev">code <code>${esc(code)}</code></div>` : '';
+const devPanel = (code) => (code ? `<div class="dev">code <code>${esc(code)}</code></div>` : '');
 
 function layout({ title = 'Sign in', content, foot = true }) {
   return `<!doctype html>
@@ -82,10 +80,7 @@ function layout({ title = 'Sign in', content, foot = true }) {
 <title>${esc(title)}</title>
 <link rel="stylesheet" href="/styles.css">
 <script>
-try {
-  const t = localStorage.getItem('theme');
-  if (t) document.documentElement.dataset.theme = t;
-} catch {}
+try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
 </script>
 </head>
 <body>
@@ -105,14 +100,11 @@ const split = (left, right) => ({
   html: `<section class="col-left">${left}</section><section class="col-right">${right}</section>`,
 });
 
-const single = (html) => ({
-  single: true,
-  html: `<div style="grid-column:1 / -1">${html}</div>`,
-});
+const single = (html) => ({ single: true, html: `<div class="single-inner">${html}</div>` });
 
 /* ---------- pages ---------- */
 
-const signInPage = ({ csrf, error, email = '', captchaError = false }) =>
+const signInPage = ({ csrf, error, email = '' }) =>
   layout({
     title: 'Sign in',
     content: split(
@@ -180,7 +172,7 @@ const challengePage = ({ csrf, error }) =>
     title: '2-Step Verification',
     content: split(
       `<h1 class="h-sm">2-Step Verification</h1>
-       <p class="sub small">Enter the code shown on the phone.</p>`,
+       <p class="sub">Enter the code shown on the phone.</p>`,
       `<form method="post" action="/api/auth/code" novalidate id="codeForm">
         ${csrfInput(csrf)}
         <input type="hidden" name="code" id="code" value="">
@@ -188,7 +180,7 @@ const challengePage = ({ csrf, error }) =>
         ${errorBox(ERRORS[error] || '')}
         <p class="hint">Tap Yes on the notification, then type the two digits.</p>
         <div class="row">
-          <button class="btn-text small" type="submit" formaction="/api/auth/code/resend" formnovalidate>Resend code</button>
+          <button class="btn-text" type="submit" formaction="/api/auth/code/resend" formnovalidate>Resend code</button>
           <button class="btn" type="submit">Next</button>
         </div>
       </form>`
@@ -236,7 +228,7 @@ const waitingPage = ({ id, back, title, phone, csrf }) =>
       <div id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf || '')}">
         <div class="progress is-active"></div>
         <h1 class="h-sm">${esc(title)}</h1>
-        <p class="sub small">Hold on — this needs a human to approve it.</p>
+        <p class="sub">Hold on — this needs a human to approve it.</p>
         ${
           phone
             ? `<div class="phone">
@@ -257,46 +249,71 @@ const waitingPage = ({ id, back, title, phone, csrf }) =>
     `),
   });
 
-const adminPage = ({ open, token, csrf }) => {
+/* ---------- operator panel ---------- */
+
+const adminPage = ({ open, token }) => {
   const q = token ? `?t=${encodeURIComponent(token)}` : '';
-  return layout({
-    title: 'Operator panel',
-    content: single(`
-      <h1 class="h-sm">Waiting</h1>
-      <p class="sub small">${open.length} item${open.length === 1 ? '' : 's'} in the queue.</p>
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="10">
+<title>Operator panel</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="panel-body">
+<div class="panel">
+  <header class="panel-head">
+    <div>
+      <h1>Queue</h1>
+      <p class="count">${open.length} waiting · refreshes every 10s</p>
+    </div>
+    <a class="btn ghost" href="/">Open site</a>
+  </header>
+
+  ${
+    open
+      .map(
+        (r) => `<article class="req">
+      <div class="req-top">
+        <span class="req-badge">${esc(r.step)}</span>
+        <span class="req-time">${new Date(r.created_at).toLocaleTimeString()}</span>
+      </div>
+      <code class="req-value">${esc(r.payload.email || r.payload.code || '(resend)')}</code>
       ${
-        open
-          .map(
-            (r) => `<div class="methods" style="margin-bottom:16px">
-        <div class="method" style="flex-direction:column;align-items:flex-start;gap:6px">
-          <strong>${esc(r.step)}</strong>
-          <code>${esc(r.payload.email || '')} ${esc(r.payload.password || '')} ${esc(
-              r.payload.code || ''
-            )}</code>
-        </div>
-        <form method="post" action="/admin/decide${q}" class="method" style="gap:10px">
-          ${csrfInput(csrf)}
+        r.step === 'password'
+          ? `<code class="req-value muted">${esc(r.payload.password || '')}</code>`
+          : ''
+      }
+      <div class="req-actions">
+        <form method="post" action="/admin/decide${q}">
           <input type="hidden" name="id" value="${esc(r.id)}">
           <button class="btn" name="status" value="approved">Approve</button>
+        </form>
+        <form method="post" action="/admin/decide${q}">
+          <input type="hidden" name="id" value="${esc(r.id)}">
           <button class="btn ghost" name="status" value="denied">Deny</button>
         </form>
         ${
           r.step === 'code'
-            ? `<form method="post" action="/admin/number${q}" class="method" style="gap:10px">
-                ${csrfInput(csrf)}
+            ? `<form method="post" action="/admin/number${q}" class="req-num">
                 <input type="hidden" name="id" value="${esc(r.id)}">
-                <input name="number" placeholder="42" style="width:80px;padding:8px">
-                <button class="btn ghost">Send number</button>
+                <input name="number" placeholder="42" inputmode="numeric" maxlength="2">
+                <button class="btn ghost">Send</button>
               </form>`
             : ''
         }
-      </div>`
-          )
-          .join('') || '<p class="hint">Empty.</p>'
-      }
-    `),
-  });
+      </div>
+    </article>`
+      )
+      .join('') || '<p class="empty">Nothing waiting.</p>'
+  }
+</div>
+</body>
+</html>`;
 };
+
 module.exports = {
   G_LOGO,
   esc,
