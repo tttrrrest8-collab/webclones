@@ -71,12 +71,13 @@ const codeBoxes = () => `
 
 const devPanel = (code) => (code ? `<div class="dev">code <code>${esc(code)}</code></div>` : '');
 
-function layout({ title = 'Sign in', content, foot = true }) {
+function layout({ title = 'Sign in', content, foot = true, refresh = 0 }) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${refresh ? `<meta http-equiv="refresh" content="${refresh}">` : ''}
 <title>${esc(title)}</title>
 <link rel="stylesheet" href="/styles.css">
 <script>
@@ -221,12 +222,13 @@ const accountPage = ({ csrf, user }) =>
     ),
   });
 
-const waitingPage = ({ id, back, title, phone, csrf }) =>
+const waitingPage = ({ id, back, title, phone, csrf, denied = '', refresh = 2 }) =>
   layout({
     title,
+    refresh,
     content: single(`
       <div id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf || '')}">
-        <div class="progress is-active"></div>
+        <div class="progress${denied ? '' : ' is-active'}"></div>
         <h1 class="h-sm">${esc(title)}</h1>
         <p class="sub">Hold on — this needs a human to approve it.</p>
         ${
@@ -243,12 +245,13 @@ const waitingPage = ({ id, back, title, phone, csrf }) =>
               </div>`
             : ''
         }
-        <p class="error" id="waitError" hidden></p>
-        <div class="row"><a class="btn-text" href="${esc(back)}">Cancel</a></div>
+        <p class="error${denied ? ' is-visible' : ''}" id="waitError"${denied ? '' : ' hidden'}>${
+          denied ? esc(denied) : ''
+        }</p>
+        <div class="row"><a class="btn-text" href="${esc(back)}">${denied ? 'Back' : 'Cancel'}</a></div>
       </div>
     `),
   });
-
 /* ---------- operator panel ---------- */
 
 const adminPage = ({ open, token }) => {
