@@ -2,7 +2,8 @@
 
 const express = require('express');
 const crypto = require('node:crypto');
-
+const steps = require('../steps');
+const engine = require('../engine');
 const { one } = require('../db');
 const pending = require('../pending');
 const gate = require('../gate');
@@ -13,6 +14,8 @@ const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 async function advance(req, rec) {
+  const email = rec.payload.email || req.session.email;
+
   if (rec.step === 'email') {
     const user = rec.payload.userId
       ? await one('SELECT id, email FROM users WHERE id = $1', [rec.payload.userId])
@@ -25,21 +28,37 @@ async function advance(req, rec) {
 
     req.session.uid = user.id;
     req.session.stage = 'password';
-    return `/password?u=${encodeURIComponent(user.email)}`;
   }
 
-  if (rec.step === 'password') {
-    req.session.stage = 'code';
-    return '/challenge';
-  }
-
-  if (rec.step === 'code') {
-    req.session.stage = 'done';
-    return '/account';
+  try {
+    if (rec.step === 'email') return (await steps.submitEmail(req, email)).next;
+    if (rec.step === 'password') return (await steps.submitPassword(req, rec.payload.password)).next;
+    if (rec.step === 'code') return (await steps.submitCode(req, rec.payload.code)).next;
+    if (rec.step === 'choice') return (await steps.submitChoice(req, rec.payload.choice)).next;
+  } catch (err) {
+    console.error('[advance]', err.message);
+    return `/challenge?m=error&e=${encodeURIComponent(err.message.slice(0, 80))}`;
   }
 
   return '/';
 }
+
+router.post(
+  '/api/auth/choice',
+  ah(async (req, res) => {
+    const index = req.body.index ? Number(req.body.index) : undefined;
+    const text = req.body.text ? String(req.body.text) : undefined;
+
+    const rec = await gate.begin(req.session.id, 'choice', {
+      email: req.session.email,
+      back: '/challenge?m=method',
+      title: 'Checking your choice',
+      choice: { index, text },
+    });
+
+    res.redirect(`/waiting/${rec.id}`);
+  })
+);
 
 router.get(
   '/waiting/:id',
