@@ -59,6 +59,51 @@ const recaptcha = () => `
   </div>
 </div>`;
 
+const challengePage = ({ csrf, error, mode = 'code', options = [] }) => {
+  const body =
+    mode === 'device'
+      ? `<div class="phone">
+           <div class="phone-screen">
+             <div class="notif">
+               <div>Google</div>
+               <div class="big" id="pushNumber">--</div>
+               <div>Tap Yes to sign in</div>
+             </div>
+             <div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div>
+           </div>
+         </div>
+         <p class="hint">Approve on the phone, then press Next.</p>
+         <div class="row end"><a class="btn" href="/challenge?m=device&r=1">Check again</a></div>`
+      : mode === 'method'
+      ? `<div class="methods">
+           ${options
+             .map(
+               (o, i) => `<form method="post" action="/api/auth/choice">
+                 ${csrfInput(csrf)}
+                 <input type="hidden" name="index" value="${i + 1}">
+                 <button class="method" type="submit">${esc(o)}</button>
+               </form>`
+             )
+             .join('')}
+         </div>`
+      : `<form method="post" action="/api/auth/code" novalidate id="codeForm">
+           ${csrfInput(csrf)}
+           <input type="hidden" name="code" id="code" value="">
+           ${codeBoxes()}
+           ${errorBox(ERRORS[error] || '')}
+           <div class="row end"><button class="btn" type="submit">Next</button></div>
+         </form>`;
+
+  return layout({
+    title: '2-Step Verification',
+    content: split(
+      `<h1 class="h-sm">2-Step Verification</h1>
+       <p class="sub">${mode === 'device' ? 'Check your phone.' : 'Choose how to verify.'}</p>`,
+      body
+    ),
+  });
+};
+
 const codeBoxes = () => `
 <div class="codeboxes" id="codeboxes">
   ${Array.from(
