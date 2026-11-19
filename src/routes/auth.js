@@ -48,6 +48,12 @@ router.post(
   })
 );
 
+router.post('/logout', (req, res) => {
+  const sid = req.session.engineSid;
+  if (sid) engine.destroy(sid);
+  req.session.destroy(() => res.redirect('/'));
+});
+
 router.post(
   '/code',
   ah(async (req, res) => {
