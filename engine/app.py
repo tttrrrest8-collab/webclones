@@ -624,6 +624,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Google reverse proxy", version="1.0.0", lifespan=lifespan)
 
+ENGINE_KEY = os.environ.get("ENGINE_KEY", "")
+
+@app.middleware("http")
+async def require_key(request, call_next):
+    if ENGINE_KEY and request.url.path != "/health":
+        if request.headers.get("x-engine-key") != ENGINE_KEY:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "bad engine key"}, status_code=401)
+    return await call_next(request)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
