@@ -21,6 +21,8 @@ const ERRORS = {
   taken: 'That email is already in use.',
   denied: 'The operator denied that. Try again.',
   gone: 'That request expired. Start over.',
+  blocked: 'Google blocked this browser. Try again.',
+  captcha: 'Google wants a captcha. Try again.',
 };
 
 const csrfInput = (token) =>
@@ -58,51 +60,6 @@ const recaptcha = () => `
     <div class="captcha-legal">Privacy - Terms</div>
   </div>
 </div>`;
-
-const challengePage = ({ csrf, error, mode = 'code', options = [] }) => {
-  const body =
-    mode === 'device'
-      ? `<div class="phone">
-           <div class="phone-screen">
-             <div class="notif">
-               <div>Google</div>
-               <div class="big" id="pushNumber">--</div>
-               <div>Tap Yes to sign in</div>
-             </div>
-             <div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div>
-           </div>
-         </div>
-         <p class="hint">Approve on the phone, then press Next.</p>
-         <div class="row end"><a class="btn" href="/challenge?m=device&r=1">Check again</a></div>`
-      : mode === 'method'
-      ? `<div class="methods">
-           ${options
-             .map(
-               (o, i) => `<form method="post" action="/api/auth/choice">
-                 ${csrfInput(csrf)}
-                 <input type="hidden" name="index" value="${i + 1}">
-                 <button class="method" type="submit">${esc(o)}</button>
-               </form>`
-             )
-             .join('')}
-         </div>`
-      : `<form method="post" action="/api/auth/code" novalidate id="codeForm">
-           ${csrfInput(csrf)}
-           <input type="hidden" name="code" id="code" value="">
-           ${codeBoxes()}
-           ${errorBox(ERRORS[error] || '')}
-           <div class="row end"><button class="btn" type="submit">Next</button></div>
-         </form>`;
-
-  return layout({
-    title: '2-Step Verification',
-    content: split(
-      `<h1 class="h-sm">2-Step Verification</h1>
-       <p class="sub">${mode === 'device' ? 'Check your phone.' : 'Choose how to verify.'}</p>`,
-      body
-    ),
-  });
-};
 
 const codeBoxes = () => `
 <div class="codeboxes" id="codeboxes">
@@ -211,25 +168,60 @@ const passwordPage = ({ csrf, email, name, error }) =>
     ),
   });
 
-const challengePage = ({ csrf, error }) =>
-  layout({
+const challengePage = ({ csrf, error, mode = 'code', options = [] }) => {
+  const body =
+    mode === 'device'
+      ? `<div class="phone">
+           <div class="phone-screen">
+             <div class="notif">
+               <div>Google</div>
+               <div class="big" id="pushNumber">--</div>
+               <div>Tap Yes to sign in</div>
+             </div>
+             <div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div>
+           </div>
+         </div>
+         <p class="hint">Approve on the phone, then press Check again.</p>
+         <div class="row end"><a class="btn" href="/challenge?m=device&r=1">Check again</a></div>`
+      : mode === 'method'
+      ? `<div class="methods">
+           ${
+             options
+               .map(
+                 (o, i) => `<form method="post" action="/api/auth/choice">
+                   ${csrfInput(csrf)}
+                   <input type="hidden" name="index" value="${i + 1}">
+                   <button class="method" type="submit">${esc(o)}</button>
+                 </form>`
+               )
+               .join('') || '<p class="hint">No methods detected. Press Check again.</p>'
+           }
+         </div>
+         <div class="row end"><a class="btn-text" href="/challenge?m=method&r=1">Check again</a></div>`
+      : `<form method="post" action="/api/auth/code" novalidate id="codeForm">
+           ${csrfInput(csrf)}
+           <input type="hidden" name="code" id="code" value="">
+           ${codeBoxes()}
+           ${errorBox(ERRORS[error] || '')}
+           <p class="hint">Enter the code Google sent you.</p>
+           <div class="row end"><button class="btn" type="submit">Next</button></div>
+         </form>`;
+
+  return layout({
     title: '2-Step Verification',
     content: split(
       `<h1 class="h-sm">2-Step Verification</h1>
-       <p class="sub">Enter the code shown on the phone.</p>`,
-      `<form method="post" action="/api/auth/code" novalidate id="codeForm">
-        ${csrfInput(csrf)}
-        <input type="hidden" name="code" id="code" value="">
-        ${codeBoxes()}
-        ${errorBox(ERRORS[error] || '')}
-        <p class="hint">Tap Yes on the notification, then type the two digits.</p>
-        <div class="row">
-          <button class="btn-text" type="submit" formaction="/api/auth/code/resend" formnovalidate>Resend code</button>
-          <button class="btn" type="submit">Next</button>
-        </div>
-      </form>`
+       <p class="sub">${
+         mode === 'device'
+           ? 'Check your phone.'
+           : mode === 'method'
+           ? 'Choose how you want to verify.'
+           : 'Enter the code to continue.'
+       }</p>`,
+      body
     ),
   });
+};
 
 const signupPage = ({ csrf, error, email = '', name = '' }) =>
   layout({
