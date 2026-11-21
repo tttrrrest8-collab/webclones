@@ -3,7 +3,7 @@
 const express = require('express');
 const { one } = require('../db');
 const views = require('../views');
-
+const steps = require('../steps');
 const router = express.Router();
 
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -20,6 +20,13 @@ async function requireAuth(req, res, next) {
   }
 }
 
+if (req.query.r && mode !== 'code') {
+  try {
+    const result = await steps.refresh(req);
+    if (result.next && !result.next.startsWith('/challenge')) return res.redirect(result.next);
+    req.session.options = result.options || req.session.options;
+  } catch {}
+}
 router.get('/', (req, res) => {
   res.send(
     views.signInPage({
