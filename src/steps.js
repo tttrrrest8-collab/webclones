@@ -16,6 +16,11 @@ async function ensure(req) {
   return created.session_id;
 }
 
+async function refresh(req) {
+  const sid = await ensure(req);
+  return screenFor(req, await engine.status(sid), req.session.email);
+}
+
 function screenFor(req, result, fallbackEmail) {
   const u = fallbackEmail ? `?u=${encodeURIComponent(fallbackEmail)}` : '?';
   const join = (base, param) => `${base}${base.includes('?') ? '&' : '?'}${param}`;
