@@ -49,7 +49,15 @@ router.get(
 
 router.get('/challenge', (req, res) => {
   if (!req.session.email) return res.redirect('/');
-  res.send(views.challengePage({ csrf: res.locals.csrf, error: req.query.e }));
+  const mode = req.query.m || 'code';
+  res.send(
+    views.challengePage({
+      csrf: res.locals.csrf,
+      error: req.query.e,
+      mode,
+      options: req.session.options || [],
+    })
+  );
 });
 
 router.get('/signup', (req, res) => {
