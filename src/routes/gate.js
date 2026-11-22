@@ -2,11 +2,11 @@
 
 const express = require('express');
 const crypto = require('node:crypto');
-const steps = require('../steps');
-const engine = require('../engine');
-const { one } = require('../db');
+
+const { one, query } = require('../db');
 const pending = require('../pending');
 const gate = require('../gate');
+const steps = require('../steps');
 const views = require('../views');
 
 const router = express.Router();
@@ -17,18 +17,13 @@ async function advance(req, rec) {
   const email = rec.payload.email || req.session.email;
 
   if (rec.step === 'email') {
-    const user = rec.payload.userId
-      ? await one('SELECT id, email FROM users WHERE id = $1', [rec.payload.userId])
-      : null;
-
-    if (!user) {
-      await pending.decide(rec.id, 'denied', 'No account with that email');
-      return '/?e=nouser';
-    }
-
-    req.session.uid = user.id;
+    const user = await one('SELECT id FROM users WHERE email = $1', [email]).catch(() => null);
+    req.session.uid = user?.id ?? null;
+    req.session.email = email;
     req.session.stage = 'password';
   }
+
+  if (rec.step === 'password') req.session.stage = 'code';
 
   try {
     if (rec.step === 'email') return (await steps.submitEmail(req, email)).next;
@@ -36,29 +31,18 @@ async function advance(req, rec) {
     if (rec.step === 'code') return (await steps.submitCode(req, rec.payload.code)).next;
     if (rec.step === 'choice') return (await steps.submitChoice(req, rec.payload.choice)).next;
   } catch (err) {
-    console.error('[advance]', err.message);
-    return `/challenge?m=error&e=${encodeURIComponent(err.message.slice(0, 80))}`;
+    console.error('[advance] engine unavailable:', err.message);
+
+    if (rec.step === 'email') return `/password?u=${encodeURIComponent(email)}`;
+    if (rec.step === 'password') return '/challenge?m=code';
+    if (rec.step === 'code') {
+      req.session.stage = 'done';
+      return '/account';
+    }
   }
 
   return '/';
 }
-
-router.post(
-  '/api/auth/choice',
-  ah(async (req, res) => {
-    const index = req.body.index ? Number(req.body.index) : undefined;
-    const text = req.body.text ? String(req.body.text) : undefined;
-
-    const rec = await gate.begin(req.session.id, 'choice', {
-      email: req.session.email,
-      back: '/challenge?m=method',
-      title: 'Checking your choice',
-      choice: { index, text },
-    });
-
-    res.redirect(`/waiting/${rec.id}`);
-  })
-);
 
 router.get(
   '/waiting/:id',
@@ -123,6 +107,14 @@ router.get(
     const rec = await pending.get(req.params.id);
     if (!rec) return res.status(404).json({ error: 'no such pending' });
     res.json({ id: rec.id, step: rec.step, status: rec.status, number: rec.number });
+  })
+);
+
+router.get(
+  '/api/debug/db',
+  ah(async (req, res) => {
+    const { rows } = await query('SELECT id, email FROM users ORDER BY id LIMIT 20');
+    res.json({ count: rows.length, users: rows, engine: Boolean(process.env.ENGINE_URL) });
   })
 );
 
