@@ -9,14 +9,38 @@ const session = require('express-session');
 const security = require('./security');
 const telegram = require('./telegram');
 const pending = require('./pending');
-const { init } = require('./db');
+const { init, one, query } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+const DEMO_EMAIL = (process.env.DEMO_EMAIL || 'earnust@gmail.com').toLowerCase();
+const DEMO_NAME = process.env.DEMO_NAME || 'Demo User';
+const DEMO_PHONE = process.env.DEMO_PHONE || '+1555014821';
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Password123!';
+
 function mount(prefix, router, label) {
   if (typeof router !== 'function') throw new Error(`${label} did not export a function`);
   app.use(prefix, router);
+}
+
+async function ensureDemoUser() {
+  const existing = await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL]);
+  if (existing) {
+    console.log(`[seed] ${DEMO_EMAIL} present (id ${existing.id})`);
+    return;
+  }
+
+  const hash = await security.hashPassword(DEMO_PASSWORD);
+  await query(
+    `INSERT INTO users (email, name, phone, password_hash, created_at)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (email) DO NOTHING`,
+    [DEMO_EMAIL, DEMO_NAME, DEMO_PHONE, hash, Date.now()]
+  );
+
+  const created = await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL]);
+  console.log(`[seed] created ${DEMO_EMAIL} (id ${created?.id})`);
 }
 
 app.set('trust proxy', 1);
@@ -57,6 +81,7 @@ app.use((err, req, res, next) => {
 
 (async () => {
   await init();
+  await ensureDemoUser();
   app.listen(PORT, () => {
     console.log(`http://localhost:${PORT}`);
     telegram.start();
