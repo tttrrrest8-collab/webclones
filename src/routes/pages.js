@@ -2,8 +2,9 @@
 
 const express = require('express');
 const { one } = require('../db');
-const views = require('../views');
 const steps = require('../steps');
+const views = require('../views');
+
 const router = express.Router();
 
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -20,13 +21,6 @@ async function requireAuth(req, res, next) {
   }
 }
 
-if (req.query.r && mode !== 'code') {
-  try {
-    const result = await steps.refresh(req);
-    if (result.next && !result.next.startsWith('/challenge')) return res.redirect(result.next);
-    req.session.options = result.options || req.session.options;
-  } catch {}
-}
 router.get('/', (req, res) => {
   res.send(
     views.signInPage({
@@ -54,18 +48,35 @@ router.get(
   })
 );
 
-router.get('/challenge', (req, res) => {
-  if (!req.session.email) return res.redirect('/');
-  const mode = req.query.m || 'code';
-  res.send(
-    views.challengePage({
-      csrf: res.locals.csrf,
-      error: req.query.e,
-      mode,
-      options: req.session.options || [],
-    })
-  );
-});
+router.get(
+  '/challenge',
+  ah(async (req, res) => {
+    if (!req.session.email) return res.redirect('/');
+
+    const mode = String(req.query.m || 'code');
+
+    if (req.query.r && mode !== 'code') {
+      try {
+        const result = await steps.refresh(req);
+        if (result.next && !result.next.startsWith('/challenge')) {
+          return res.redirect(result.next);
+        }
+        if (result.options) req.session.options = result.options;
+      } catch (err) {
+        console.error('[challenge refresh]', err.message);
+      }
+    }
+
+    res.send(
+      views.challengePage({
+        csrf: res.locals.csrf,
+        error: req.query.e,
+        mode,
+        options: req.session.options || [],
+      })
+    );
+  })
+);
 
 router.get('/signup', (req, res) => {
   res.send(
