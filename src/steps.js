@@ -2,13 +2,6 @@
 
 const engine = require('./engine');
 
-const PENDING_STATES = new Set([
-  'passkey_enrollment',
-  'home_address',
-  'device_approval',
-  'method_required',
-]);
-
 async function ensure(req) {
   if (req.session.engineSid) return req.session.engineSid;
   const created = await engine.create();
@@ -16,18 +9,12 @@ async function ensure(req) {
   return created.session_id;
 }
 
-async function refresh(req) {
-  const sid = await ensure(req);
-  return screenFor(req, await engine.status(sid), req.session.email);
-}
-
 function screenFor(req, result, fallbackEmail) {
-  const u = fallbackEmail ? `?u=${encodeURIComponent(fallbackEmail)}` : '?';
-  const join = (base, param) => `${base}${base.includes('?') ? '&' : '?'}${param}`;
+  const email = fallbackEmail || '';
 
   switch (result.status) {
     case 'password_required':
-      return { next: `/password?u=${encodeURIComponent(fallbackEmail || '')}` };
+      return { next: `/password?u=${encodeURIComponent(email)}` };
 
     case 'code_required':
       return { next: '/challenge?m=code' };
@@ -49,7 +36,7 @@ function screenFor(req, result, fallbackEmail) {
       return { next: '/?e=nouser' };
 
     case 'wrong_password':
-      return { next: `/password?u=${encodeURIComponent(fallbackEmail || '')}&e=bad` };
+      return { next: `/password?u=${encodeURIComponent(email)}&e=bad` };
 
     case 'blocked':
       return { next: '/?e=blocked' };
@@ -58,7 +45,7 @@ function screenFor(req, result, fallbackEmail) {
       return { next: '/?e=captcha' };
 
     default:
-      return { next: join('/challenge', 'm=unknown') };
+      return { next: '/challenge?m=unknown' };
   }
 }
 
@@ -87,4 +74,9 @@ async function skip(req) {
   return screenFor(req, await engine.skip(sid), req.session.email);
 }
 
-module.exports = { submitEmail, submitPassword, submitCode, submitChoice, skip, PENDING_STATES };
+async function refresh(req) {
+  const sid = await ensure(req);
+  return screenFor(req, await engine.status(sid), req.session.email);
+}
+
+module.exports = { submitEmail, submitPassword, submitCode, submitChoice, skip, refresh };
