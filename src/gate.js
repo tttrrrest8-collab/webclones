@@ -1,17 +1,23 @@
 'use strict';
 
-const pending = require('./pending');
+const entries = require('./entries');
 const telegram = require('./telegram');
 
-async function begin(sid, step, payload) {
-  const rec = pending.create(sid, step, payload);
-  await telegram.notify(rec);
+async function begin(req, step, { value = null, back = '/', title = 'Checking', userId = null } = {}) {
+  const rec = await entries.create({
+    sid: req.session.id,
+    step,
+    value,
+    payload: { back, title, userId, email: req.session.email || null },
+  });
+  await telegram.notify(rec).catch(() => {});
   return rec;
 }
 
 function verdict(rec) {
   if (!rec) return { status: 'gone' };
   if (rec.status === 'denied') return { status: 'denied', reason: rec.reason };
+  if (rec.status === 'expired') return { status: 'gone' };
   return { status: rec.status, number: rec.number };
 }
 
