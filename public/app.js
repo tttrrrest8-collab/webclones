@@ -16,18 +16,6 @@ if (show && pw) {
   });
 }
 
-const createBtn = document.getElementById('createBtn');
-const createMenu = document.getElementById('createMenu');
-if (createBtn && createMenu) {
-  createBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    createMenu.hidden = !createMenu.hidden;
-  });
-  document.addEventListener('click', () => {
-    createMenu.hidden = true;
-  });
-}
-
 const boxes = [...document.querySelectorAll('.codebox')];
 const hiddenCode = document.getElementById('code');
 if (boxes.length && hiddenCode) {
@@ -62,24 +50,6 @@ if (boxes.length && hiddenCode) {
   });
 }
 
-const captchaBox = document.getElementById('captchaBox');
-if (captchaBox) {
-  const go = () => {
-    captchaBox.dataset.state = 'loading';
-    setTimeout(() => {
-      captchaBox.dataset.state = 'done';
-      captchaBox.setAttribute('aria-checked', 'true');
-    }, 1100);
-  };
-  captchaBox.addEventListener('click', go);
-  captchaBox.addEventListener('keydown', (e) => {
-    if (e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault();
-      go();
-    }
-  });
-}
-
 document.querySelectorAll('.btn, .btn-text').forEach((el) => {
   el.addEventListener('pointerdown', (e) => {
     const r = el.getBoundingClientRect();
@@ -98,35 +68,34 @@ const waitRoot = document.getElementById('wait');
 if (waitRoot) {
   const id = waitRoot.dataset.id;
   const token = waitRoot.dataset.csrf || '';
+  const back = waitRoot.dataset.back || '/';
   const progress = document.querySelector('.progress');
   const numOut = document.getElementById('pushNumber');
 
   progress?.classList.add('is-active');
 
+  let busy = false;
   const proceed = async () => {
-    let body;
+    if (busy) return;
+    busy = true;
     try {
       const res = await fetch(`/api/pending/${id}/continue`, {
         method: 'POST',
         headers: { 'x-csrf-token': token, accept: 'application/json' },
       });
-      if (!res.ok) return;
-      body = await res.json();
-    } catch {
-      return;
-    }
-
-    if (body.pending || !body.next) {
-      setTimeout(proceed, 900);
-      return;
-    }
-    location.assign(body.next);
+      const body = await res.json();
+      if (body.next) return location.assign(body.next);
+    } catch {}
+    busy = false;
   };
 
   const poll = async () => {
     let data;
     try {
-      const res = await fetch(`/api/pending/${id}`, { headers: { accept: 'application/json' } });
+      const res = await fetch(`/api/pending/${id}`, {
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      });
       data = await res.json();
     } catch {
       setTimeout(poll, 1500);
@@ -140,12 +109,9 @@ if (waitRoot) {
       numOut.classList.add('reveal');
     }
 
-    if (data.status === 'pending') {
-      setTimeout(poll, 1500);
-      return;
-    }
-
-    if (data.status === 'approved') proceed();
+    if (data.status === 'pending') return poll();
+    if (data.status === 'approved') return proceed();
+    location.assign(back);
   };
 
   poll();
