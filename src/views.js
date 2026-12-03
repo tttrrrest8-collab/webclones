@@ -1,5 +1,7 @@
 'use strict';
 
+const { SCREENS } = require('./screens');
+
 const G_LOGO = `<svg class="g" width="44" height="44" viewBox="0 0 48 48" aria-label="Google">
 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
 <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
@@ -9,8 +11,7 @@ const G_LOGO = `<svg class="g" width="44" height="44" viewBox="0 0 48 48" aria-l
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])
-  );
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const ERRORS = {
   empty: 'Enter a value to continue.',
@@ -19,17 +20,11 @@ const ERRORS = {
   code: 'Wrong code. Try again.',
   weak: 'Password must be at least 8 characters.',
   taken: 'That email is already in use.',
-  denied: 'The operator denied that. Try again.',
   gone: 'That request expired. Start over.',
-  blocked: 'Google blocked this browser. Try again.',
-  captcha: 'Google wants a captcha. Try again.',
 };
 
-const csrfInput = (token) =>
-  token ? `<input type="hidden" name="_csrf" value="${esc(token)}">` : '';
-
-const errorBox = (msg) =>
-  msg ? `<p class="error is-visible"><span aria-hidden="true">!</span>${esc(msg)}</p>` : '';
+const csrfInput = (t) => (t ? `<input type="hidden" name="_csrf" value="${esc(t)}">` : '');
+const errorBox = (m) => (m ? `<p class="error is-visible"><span aria-hidden="true">!</span>${esc(m)}</p>` : '');
 
 const field = ({ name, label, type = 'text', value = '', autocomplete = '', invalid = false, autofocus = false }) => `
   <div class="field${invalid ? ' invalid' : ''}">
@@ -40,51 +35,28 @@ const field = ({ name, label, type = 'text', value = '', autocomplete = '', inva
 
 const avatar = (seed, name) => {
   const hue = [...(seed || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  return `<span class="avatar" style="background:hsl(${hue} 48% 42%)">${esc(
-    (name || seed || '?')[0].toUpperCase()
-  )}</span>`;
+  return `<span class="avatar" style="background:hsl(${hue} 48% 42%)">${esc((name || seed || '?')[0].toUpperCase())}</span>`;
 };
 
 const accountChip = (email, name) =>
   `<div class="chip">${avatar(email, name)}<span>${esc(email)}</span><span class="caret"></span></div>`;
 
-const recaptcha = () => `
-<div class="captcha-label">Confirm you're not a robot</div>
-<div class="captcha" id="captcha">
-  <div class="captcha-main">
-    <div class="captcha-box" id="captchaBox" role="checkbox" aria-checked="false" tabindex="0"></div>
-    <span class="captcha-text">I'm not a robot</span>
-  </div>
-  <div class="captcha-brand">
-    <div class="captcha-word">reCAPTCHA</div>
-    <div class="captcha-legal">Privacy - Terms</div>
-  </div>
-</div>`;
-
 const codeBoxes = () => `
 <div class="codeboxes" id="codeboxes">
-  ${Array.from(
-    { length: 6 },
-    (_, i) =>
-      `<input class="codebox" maxlength="1" inputmode="numeric" pattern="[0-9]"
-        aria-label="Digit ${i + 1}" autocomplete="${i === 0 ? 'one-time-code' : 'off'}">`
-  ).join('')}
+  ${Array.from({ length: 6 }, (_, i) =>
+    `<input class="codebox" maxlength="1" inputmode="numeric" pattern="[0-9]"
+      aria-label="Digit ${i + 1}" autocomplete="${i === 0 ? 'one-time-code' : 'off'}">`).join('')}
 </div>`;
 
-const devPanel = (code) => (code ? `<div class="dev">code <code>${esc(code)}</code></div>` : '');
-
-function layout({ title = 'Sign in', content, foot = true, refresh = 0 }) {
+function layout({ title = 'Sign in', content, foot = true, live = true }) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${refresh ? `<meta http-equiv="refresh" content="${refresh}">` : ''}
 <title>${esc(title)}</title>
 <link rel="stylesheet" href="/styles.css">
-<script>
-try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
-</script>
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 </head>
 <body>
 <div class="shell">
@@ -95,6 +67,7 @@ try { const t = localStorage.getItem('theme'); if (t) document.documentElement.d
   </footer>` : ''}
 </div>
 <script src="/app.js" defer></script>
+${live ? '<script src="/live.js" defer></script>' : ''}
 </body>
 </html>`;
 }
@@ -109,34 +82,16 @@ const signInPage = ({ csrf, error, email = '' }) =>
   layout({
     title: 'Sign in',
     content: split(
-      `<div class="logo">${G_LOGO}</div>
-       <h1>Sign in</h1>
-       <p class="sub">Use your Google Account</p>`,
+      `<div class="logo">${G_LOGO}</div><h1>Sign in</h1><p class="sub">Use your Google Account</p>`,
       `<form method="post" action="/api/auth/identify" novalidate>
         ${csrfInput(csrf)}
-        ${field({
-          name: 'email',
-          label: 'Email or phone',
-          type: 'email',
-          value: email,
-          autocomplete: 'username',
-          invalid: Boolean(error),
-          autofocus: true,
-        })}
+        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email, autocomplete: 'username', invalid: Boolean(error), autofocus: true })}
         ${errorBox(ERRORS[error] || '')}
         <a class="link" href="#">Forgot email?</a>
         <p class="guest">Not your computer? Use Guest mode to sign in privately.
           <a class="link" href="#">Learn more about using Guest mode</a></p>
-        <div class="row">
-          <div class="menu-wrap">
-            <button type="button" class="btn-text" id="createBtn">Create account</button>
-            <div class="menu" id="createMenu" hidden>
-              <button type="button">For my personal use</button>
-              <button type="button">For work or my business</button>
-            </div>
-          </div>
-          <button class="btn" type="submit">Next</button>
-        </div>
+        <div class="row"><a class="btn-text" href="/signup">Create account</a>
+          <button class="btn" type="submit">Next</button></div>
       </form>`
     ),
   });
@@ -145,64 +100,38 @@ const passwordPage = ({ csrf, email, name, error }) =>
   layout({
     title: 'Sign in',
     content: split(
-      `${accountChip(email, name)}
-       <h1>Welcome</h1>
-       <p class="sub">${esc(email)}</p>`,
+      `${accountChip(email, name)}<h1>Welcome</h1><p class="sub">${esc(email)}</p>`,
       `<form method="post" action="/api/auth/password" novalidate>
         ${csrfInput(csrf)}
-        ${field({
-          name: 'password',
-          label: 'Enter your password',
-          type: 'password',
-          autocomplete: 'current-password',
-          invalid: Boolean(error),
-          autofocus: true,
-        })}
+        ${field({ name: 'password', label: 'Enter your password', type: 'password', autocomplete: 'current-password', invalid: Boolean(error), autofocus: true })}
         ${errorBox(ERRORS[error] || '')}
         <label class="show"><input type="checkbox" id="show"> Show password</label>
-        <div class="row">
-          <a class="btn-text" href="#">Forgot password?</a>
-          <button class="btn" type="submit">Next</button>
-        </div>
+        <div class="row"><a class="btn-text" href="#">Forgot password?</a>
+          <button class="btn" type="submit">Next</button></div>
       </form>`
     ),
   });
 
+const phoneMock = (number) => `
+<div class="phone"><div class="phone-screen"><div class="notif">
+  <div>Google</div><div class="big" id="pushNumber">${esc(number || '--')}</div><div>Tap Yes to sign in</div>
+</div><div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div></div></div>`;
+
 const challengePage = ({ csrf, error, mode = 'code', options = [] }) => {
   const body =
     mode === 'device'
-      ? `<div class="phone">
-           <div class="phone-screen">
-             <div class="notif">
-               <div>Google</div>
-               <div class="big" id="pushNumber">--</div>
-               <div>Tap Yes to sign in</div>
-             </div>
-             <div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div>
-           </div>
-         </div>
-         <p class="hint">Approve on the phone, then press Check again.</p>
-         <div class="row end"><a class="btn" href="/challenge?m=device&r=1">Check again</a></div>`
+      ? `${phoneMock()}<p class="hint">Approve on the phone, then press Check again.</p>
+         <div class="row end"><a class="btn" href="/challenge?m=device">Check again</a></div>`
       : mode === 'method'
-      ? `<div class="methods">
-           ${
-             options
-               .map(
-                 (o, i) => `<form method="post" action="/api/auth/choice">
-                   ${csrfInput(csrf)}
-                   <input type="hidden" name="index" value="${i + 1}">
-                   <button class="method" type="submit">${esc(o)}</button>
-                 </form>`
-               )
-               .join('') || '<p class="hint">No methods detected. Press Check again.</p>'
-           }
-         </div>
+      ? `<div class="methods">${options.map((o, i) =>
+          `<form method="post" action="/api/auth/choice">${csrfInput(csrf)}
+            <input type="hidden" name="index" value="${i + 1}">
+            <button class="method" type="submit">${esc(o)}</button></form>`
+        ).join('') || '<p class="hint">No methods detected. Press Check again.</p>'}</div>
          <div class="row end"><a class="btn-text" href="/challenge?m=method&r=1">Check again</a></div>`
       : `<form method="post" action="/api/auth/code" novalidate id="codeForm">
-           ${csrfInput(csrf)}
-           <input type="hidden" name="code" id="code" value="">
-           ${codeBoxes()}
-           ${errorBox(ERRORS[error] || '')}
+           ${csrfInput(csrf)}<input type="hidden" name="code" id="code" value="">
+           ${codeBoxes()}${errorBox(ERRORS[error] || '')}
            <p class="hint">Enter the code Google sent you.</p>
            <div class="row end"><button class="btn" type="submit">Next</button></div>
          </form>`;
@@ -210,14 +139,10 @@ const challengePage = ({ csrf, error, mode = 'code', options = [] }) => {
   return layout({
     title: '2-Step Verification',
     content: split(
-      `<h1 class="h-sm">2-Step Verification</h1>
-       <p class="sub">${
-         mode === 'device'
-           ? 'Check your phone.'
-           : mode === 'method'
-           ? 'Choose how you want to verify.'
-           : 'Enter the code to continue.'
-       }</p>`,
+      `<h1 class="h-sm">2-Step Verification</h1><p class="sub">${
+        mode === 'device' ? 'Check your phone.'
+        : mode === 'method' ? 'Choose how you want to verify.'
+        : 'Enter the code to continue.'}</p>`,
       body
     ),
   });
@@ -227,18 +152,15 @@ const signupPage = ({ csrf, error, email = '', name = '' }) =>
   layout({
     title: 'Create your Google Account',
     content: split(
-      `<div class="logo">${G_LOGO}</div>
-       <h1 class="h-sm">Create your account</h1>`,
+      `<div class="logo">${G_LOGO}</div><h1 class="h-sm">Create your account</h1>`,
       `<form method="post" action="/api/auth/signup" novalidate>
         ${csrfInput(csrf)}
         ${field({ name: 'name', label: 'Full name', value: name, autocomplete: 'name' })}
         ${field({ name: 'email', label: 'Email', type: 'email', value: email, autocomplete: 'username', invalid: Boolean(error) })}
         ${field({ name: 'password', label: 'Password', type: 'password', autocomplete: 'new-password', invalid: Boolean(error) })}
         ${errorBox(ERRORS[error] || '')}
-        <div class="row">
-          <a class="btn-text" href="/">Sign in instead</a>
-          <button class="btn" type="submit">Create</button>
-        </div>
+        <div class="row"><a class="btn-text" href="/">Sign in instead</a>
+          <button class="btn" type="submit">Create</button></div>
       </form>`
     ),
   });
@@ -248,122 +170,293 @@ const accountPage = ({ csrf, user }) =>
     title: 'My Account',
     content: split(
       `<div class="center">${avatar(user.email, user.name)}</div>
-       <h1 class="h-sm center">Signed in</h1>
-       <p class="sub center">${esc(user.email)}</p>`,
+       <h1 class="h-sm center">Signed in</h1><p class="sub center">${esc(user.email)}</p>`,
       `<form method="post" action="/api/auth/logout" class="center">
-        ${csrfInput(csrf)}
-        <button class="btn ghost" type="submit">Sign out</button>
-      </form>`
+        ${csrfInput(csrf)}<button class="btn ghost" type="submit">Sign out</button></form>`
     ),
   });
 
-const waitingPage = ({ id, back, title, phone, csrf, denied = '', refresh = 2 }) =>
+const chooseAccountPage = ({ csrf, users }) =>
+  layout({
+    title: 'Choose an account',
+    content: split(
+      `<div class="logo">${G_LOGO}</div><h1 class="h-sm">Choose an account</h1>
+       <p class="sub">to continue to Google</p>`,
+      `<div class="accounts">${users.map((u) =>
+        `<form method="post" action="/api/auth/pick">${csrfInput(csrf)}
+          <input type="hidden" name="email" value="${esc(u.email)}">
+          <button class="method" type="submit">${avatar(u.email, u.name)}
+            <span><b>${esc(u.name || u.email)}</b><small>${esc(u.email)}</small></span></button></form>`
+      ).join('') || '<p class="hint">No accounts seeded.</p>'}</div>
+       <div class="row end"><a class="btn-text" href="/">Use another account</a></div>`
+    ),
+  });
+
+const noticePage = ({ text, back = '/' }) =>
+  layout({
+    title: 'Notice',
+    content: single(`<h1 class="h-sm">Notice</h1>
+      <p class="sub notice-box">${esc(text || 'No notice set.')}</p>
+      <div class="row"><a class="btn-text" href="${esc(back)}">Back</a><a class="btn" href="/">Continue</a></div>`),
+  });
+
+const blockedPage = () =>
+  layout({
+    title: "Couldn't sign you in",
+    content: single(`<h1 class="h-sm">Couldn't sign you in</h1>
+      <p class="sub">This browser or app may not be secure. Try using a different browser.</p>
+      <div class="row end"><a class="btn" href="/">Try again</a></div>`),
+  });
+
+const captchaPage = () =>
+  layout({
+    title: "Verify it's you",
+    content: single(`<h1 class="h-sm">Verify it's you</h1>
+      <p class="sub">Complete the check to continue.</p>
+      <div class="frozen-captcha"><div class="captcha-box" data-state="loading"></div>
+        <span>I'm not a robot</span><small>reCAPTCHA</small></div>
+      <div class="row end"><a class="btn" href="/challenge?m=code">Continue</a></div>`),
+  });
+
+const passkeyPage = () =>
+  layout({
+    title: 'Create a passkey',
+    content: single(`<h1 class="h-sm">Create a passkey</h1>
+      <p class="sub">Sign in faster next time with your fingerprint or screen lock.</p>
+      <div class="passkey">${G_LOGO}</div>
+      <div class="row"><a class="btn-text" href="/challenge?m=code">Not now</a>
+        <a class="btn" href="/account">Continue</a></div>`),
+  });
+
+const errorPage = () =>
+  layout({
+    title: 'Something went wrong',
+    content: single(`<h1 class="h-sm">Something went wrong</h1>
+      <p class="sub">Try again in a moment.</p>
+      <div class="row end"><a class="btn" href="/">Back</a></div>`),
+  });
+
+const waitingPage = ({ id, back, title, phone, csrf, denied = '' }) =>
   layout({
     title,
-    refresh,
     content: single(`
-      <div id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf || '')}">
+      <div id="wait" data-id="${esc(id)}" data-back="${esc(back)}" data-csrf="${esc(csrf || '')}">
         <div class="progress${denied ? '' : ' is-active'}"></div>
         <h1 class="h-sm">${esc(title)}</h1>
         <p class="sub">Hold on — this needs a human to approve it.</p>
-        ${
-          phone
-            ? `<div class="phone">
-                <div class="phone-screen">
-                  <div class="notif">
-                    <div>Google</div>
-                    <div class="big" id="pushNumber">--</div>
-                    <div>Tap Yes to sign in</div>
-                  </div>
-                  <div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div>
-                </div>
-              </div>`
-            : ''
-        }
-        <p class="error${denied ? ' is-visible' : ''}" id="waitError"${denied ? '' : ' hidden'}>${
-          denied ? esc(denied) : ''
-        }</p>
+        ${phone ? phoneMock() : ''}
+        <p class="error${denied ? ' is-visible' : ''}" id="waitError"${denied ? '' : ' hidden'}>${denied ? esc(denied) : ''}</p>
         <div class="row"><a class="btn-text" href="${esc(back)}">${denied ? 'Back' : 'Cancel'}</a></div>
-      </div>
-    `),
+      </div>`),
   });
 
-const adminPage = ({ open, token }) => {
-  const q = token ? `?t=${encodeURIComponent(token)}` : '';
+/* ------------------------------------------------------------- admin */
+
+const NAV = [
+  ['queue', '/admin', 'Queue'],
+  ['sessions', '/admin/sessions', 'Live sessions'],
+  ['archive', '/admin/archive', 'Archive'],
+  ['health', '/admin/health', 'Health'],
+  ['settings', '/admin/settings', 'Settings'],
+];
+
+const qstr = (token) => (token ? `?t=${encodeURIComponent(token)}` : '');
+
+function adminLayout({ section, token, title, sub = '', body }) {
+  const q = qstr(token);
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="10">
-<title>Operator panel</title>
+<title>${esc(title)} · Operator</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/admin.css">
 </head>
-<body class="panel-body">
-<div class="panel">
-  <header class="panel-head">
-    <div>
-      <h1>Queue</h1>
-      <p class="count">${open.length} waiting · refreshes every 10s</p>
-    </div>
-    <a class="btn ghost" href="/">Open site</a>
+<body class="admin">
+<aside class="side">
+  <div class="side-brand">relay</div>
+  <nav>${NAV.map(([id, href, label]) =>
+    `<a href="${href}${q}"${id === section ? ' class="on"' : ''}>${label}</a>`).join('')}</nav>
+  <a class="side-out" href="/">Open site</a>
+</aside>
+<main class="main">
+  <header class="main-head">
+    <div><h1>${esc(title)}</h1>${sub ? `<p class="muted">${sub}</p>` : ''}</div>
+    <button class="btn ghost" type="button" data-reload>Reload</button>
   </header>
-  ${
-    open
-      .map(
-        (r) => `<article class="req">
-      <div class="req-top">
-        <span class="req-badge">${esc(r.step)}</span>
-        <span class="req-time">${new Date(r.created_at).toLocaleTimeString()}</span>
-      </div>
-      <code class="req-value">${esc(r.payload.email || r.payload.code || '(resend)')}</code>
-      ${r.step === 'password' ? `<code class="req-value muted">${esc(r.payload.password || '')}</code>` : ''}
-      <div class="req-actions">
-        <form method="post" action="/admin/decide${q}">
-          <input type="hidden" name="id" value="${esc(r.id)}">
-          <button class="btn" name="status" value="approved">Approve</button>
-        </form>
-        <form method="post" action="/admin/decide${q}">
-          <input type="hidden" name="id" value="${esc(r.id)}">
-          <button class="btn ghost" name="status" value="denied">Deny</button>
-        </form>
-        ${
-          r.step === 'code'
-            ? `<form method="post" action="/admin/number${q}" class="req-num">
-                <input type="hidden" name="id" value="${esc(r.id)}">
-                <input name="number" placeholder="42" inputmode="numeric" maxlength="2">
-                <button class="btn ghost">Send</button>
-              </form>`
-            : ''
-        }
-      </div>
-    </article>`
-      )
-      .join('') || '<p class="empty">Nothing waiting.</p>'
-  }
-</div>
+  ${body}
+</main>
+<script src="/admin.js" defer></script>
 </body>
 </html>`;
+}
+
+const stamp = (ms) => new Date(Number(ms)).toISOString().replace('T', ' ').slice(0, 19);
+const ago = (ms) => {
+  const s = Math.round((Date.now() - Number(ms)) / 1000);
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
 };
 
+const entryCard = ({ r, token, csrf, showSid = false }) => {
+  const q = qstr(token);
+  return `<article class="entry">
+    <div class="entry-top">
+      <span class="badge">${esc(r.step)}</span>
+      ${r.number ? `<span class="num">#${esc(r.number)}</span>` : ''}
+      <span class="muted" title="${stamp(r.created_at)}">${ago(r.created_at)} ago</span>
+      <button class="mini" type="button" data-copy="${esc(r.value || '')}">copy</button>
+    </div>
+    <code class="entry-value">${esc(r.value || '(empty)')}</code>
+    ${showSid ? `<a class="sid" href="/admin/sessions/${esc(r.sid)}${q}">${esc(r.sid.slice(0, 8))}</a>` : ''}
+    ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
+    <div class="entry-actions">
+      <form method="post" action="/admin/decide${q}">
+        ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
+        <button class="btn sm" name="status" value="approved">Approve</button>
+        <button class="btn sm ghost" name="status" value="denied">Deny</button>
+      </form>
+      <form method="post" action="/admin/number${q}" class="inline">
+        ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
+        <input name="number" placeholder="42" inputmode="numeric" maxlength="2">
+        <button class="btn sm ghost">Set</button>
+      </form>
+      <form method="post" action="/admin/note${q}" class="inline">
+        ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
+        <input name="note" placeholder="note"><button class="btn sm ghost">Save</button>
+      </form>
+    </div>
+  </article>`;
+};
+
+const adminQueue = ({ open, token, csrf, stats }) =>
+  adminLayout({
+    section: 'queue', token, title: 'Queue',
+    sub: `${open.length} waiting · ${stats.approved} approved · ${stats.denied} denied · ${stats.expired} expired`,
+    body: open.length
+      ? `<div class="entries">${open.map((r) => entryCard({ r, token, csrf, showSid: true })).join('')}</div>`
+      : '<p class="empty">Nothing waiting.</p>',
+  });
+
+const adminSessions = ({ rows, token }) => {
+  const q = qstr(token);
+  return adminLayout({
+    section: 'sessions', token, title: 'Live sessions', sub: `${rows.length} tracked`,
+    body: `<div class="entries">${rows.map((s) => `<article class="entry">
+        <div class="entry-top">
+          <span class="badge">${esc(s.stage || 'new')}</span>
+          ${s.open ? `<span class="num">${s.open} open</span>` : ''}
+          <span class="muted">${ago(s.last_seen)} ago</span>
+        </div>
+        <code class="entry-value">${esc(s.email || '(no email)')}</code>
+        <a class="sid" href="/admin/sessions/${esc(s.id)}${q}">${esc(s.id.slice(0, 12))}</a>
+      </article>`).join('') || '<p class="empty">No sessions yet.</p>'}</div>`,
+  });
+};
+
+const adminSession = ({ session, rows, token, csrf }) => {
+  const q = qstr(token);
+  return adminLayout({
+    section: 'sessions', token, title: session.email || 'Session',
+    sub: `${session.id} · stage ${session.stage || 'none'} · seen ${ago(session.last_seen)} ago`,
+    body: `
+      <section class="panel-block">
+        <h2>Direct this client</h2>
+        <p class="muted">The client moves within a few seconds. Approval still applies on gated screens.</p>
+        <form method="post" action="/admin/sessions/${esc(session.id)}/push${q}" class="picker">
+          ${csrfInput(csrf)}
+          <select name="screen">${SCREENS.map((s) =>
+            `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>
+          <input name="note" placeholder="optional note">
+          <button class="btn sm">Push</button>
+        </form>
+        <div class="entry-actions">
+          <form method="post" action="/admin/sessions/${esc(session.id)}/done${q}">
+            ${csrfInput(csrf)}<button class="btn sm ghost">Mark signed in</button></form>
+          <form method="post" action="/admin/sessions/${esc(session.id)}/kill${q}">
+            ${csrfInput(csrf)}<button class="btn sm ghost" data-confirm="Forget this session?">Forget</button></form>
+        </div>
+      </section>
+      <section class="panel-block">
+        <h2>History</h2>
+        <div class="entries">${rows.map((r) => `<article class="entry">
+          <div class="entry-top">
+            <span class="badge">${esc(r.step)}</span>
+            <span class="state state-${esc(r.status)}">${esc(r.status)}</span>
+            <span class="muted">${stamp(r.created_at)}</span>
+          </div>
+          <code class="entry-value">${esc(r.value || '(empty)')}</code>
+          ${r.reason ? `<p class="note">${esc(r.reason)}</p>` : ''}
+        </article>`).join('') || '<p class="empty">No entries.</p>'}</div>
+      </section>`,
+  });
+};
+
+const adminArchive = ({ rows, total, token, csrf, f }) => {
+  const q = token ? `&t=${encodeURIComponent(token)}` : '';
+  const page = Math.floor(f.offset / f.limit) + 1;
+  return adminLayout({
+    section: 'archive', token, title: 'Archive', sub: `${total} matching · kept 90 days`,
+    body: `
+      <form method="get" action="/admin/archive" class="filters">
+        ${token ? `<input type="hidden" name="t" value="${esc(token)}">` : ''}
+        <input name="q" value="${esc(f.q)}" placeholder="search value or step">
+        <select name="status">${['', 'approved', 'denied', 'expired'].map((s) =>
+          `<option value="${s}"${f.status === s ? ' selected' : ''}>${s || 'any status'}</option>`).join('')}</select>
+        <select name="step">${['', 'email', 'password', 'code', 'device', 'choice'].map((s) =>
+          `<option value="${s}"${f.step === s ? ' selected' : ''}>${s || 'any step'}</option>`).join('')}</select>
+        <input name="from" type="date" value="${esc(f.from)}">
+        <input name="to" type="date" value="${esc(f.to)}">
+        <button class="btn sm">Filter</button>
+        <a class="btn sm ghost" href="/admin/archive.csv?t=${esc(token)}&q=${encodeURIComponent(f.q)}&status=${encodeURIComponent(f.status)}&step=${encodeURIComponent(f.step)}">CSV</a>
+      </form>
+      <table class="grid">
+        <thead><tr><th>When</th><th>Step</th><th>Value</th><th>State</th><th>Session</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr>
+          <td class="muted">${stamp(r.created_at)}</td>
+          <td><span class="badge">${esc(r.step)}</span></td>
+          <td><code>${esc(r.value || '')}</code></td>
+          <td><span class="state state-${esc(r.status)}">${esc(r.status)}</span></td>
+          <td><a href="/admin/sessions/${esc(r.sid)}${qstr(token)}">${esc(r.sid.slice(0, 8))}</a></td>
+        </tr>`).join('') || '<tr><td colspan="5" class="empty">No matches.</td></tr>'}</tbody>
+      </table>
+      <p class="muted small">Page ${page}${total > f.offset + f.limit
+        ? ` · <a href="/admin/archive?q=${encodeURIComponent(f.q)}&status=${encodeURIComponent(f.status)}&step=${encodeURIComponent(f.step)}&offset=${f.offset + f.limit}${q}">next</a>`
+        : ''}</p>`,
+  });
+};
+
+const adminHealth = ({ engine, bot, db, counts, token }) =>
+  adminLayout({
+    section: 'health', token, title: 'Health', sub: 'read-only',
+    body: `<table class="grid"><tbody>
+      <tr><th>Database</th><td><span class="state state-${db.ok ? 'approved' : 'denied'}">${db.ok ? 'ok' : 'down'}</span> <span class="muted">${esc(db.detail)}</span></td></tr>
+      <tr><th>Engine</th><td><span class="state state-${engine.ok ? 'approved' : 'denied'}">${engine.ok ? 'ok' : 'down'}</span> <span class="muted">${esc(engine.detail)}</span></td></tr>
+      <tr><th>Telegram</th><td><span class="state state-${bot.ok ? 'approved' : 'denied'}">${bot.ok ? 'ok' : 'off'}</span> <span class="muted">${esc(bot.detail)}</span></td></tr>
+      <tr><th>Entries</th><td>${counts.open} open · ${counts.approved} approved · ${counts.denied} denied · ${counts.expired} expired · ${counts.total} total</td></tr>
+    </tbody></table>`,
+  });
+
+const adminSettings = ({ values, token, csrf }) =>
+  adminLayout({
+    section: 'settings', token, title: 'Settings', sub: 'applies to every new client',
+    body: `<form method="post" action="/admin/settings${qstr(token)}" class="panel-block">
+      ${csrfInput(csrf)}
+      <label class="stack">Default screen for a new client
+        <select name="default_screen">${['', ...SCREENS.map((s) => s.id)].map((id) =>
+          `<option value="${esc(id)}"${values.default_screen === id ? ' selected' : ''}>${
+            id ? esc(SCREENS.find((s) => s.id === id).label) : 'sign-in (default)'}</option>`).join('')}</select>
+      </label>
+      <label class="stack">Notice text
+        <textarea name="notice_text" rows="4">${esc(values.notice_text)}</textarea>
+      </label>
+      <button class="btn sm">Save</button>
+    </form>`,
+  });
+
 module.exports = {
-  G_LOGO,
-  esc,
-  ERRORS,
-  csrfInput,
-  errorBox,
-  field,
-  avatar,
-  accountChip,
-  recaptcha,
-  codeBoxes,
-  devPanel,
-  layout,
-  signInPage,
-  passwordPage,
-  challengePage,
-  signupPage,
-  accountPage,
-  waitingPage,
-  adminPage,
+  G_LOGO, esc, ERRORS, csrfInput, errorBox, field, avatar, codeBoxes,
+  layout, signInPage, passwordPage, challengePage, signupPage, accountPage,
+  chooseAccountPage, noticePage, blockedPage, captchaPage, passkeyPage, errorPage,
+  waitingPage, adminQueue, adminSessions, adminSession, adminArchive, adminHealth, adminSettings,
 };
