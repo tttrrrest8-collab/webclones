@@ -549,3 +549,16 @@ h1.h-sm { font-size: clamp(24px, 2.1vw, 40px); }
   .progress::after { animation: none; }
   .progress::before { transform: scaleX(.6); }
 }
+
+.notice-box { white-space: pre-wrap; border: 1px solid var(--card-border); border-radius: 12px; padding: 16px; margin: 16px 0 8px; }
+.accounts { display: grid; gap: 2px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.accounts form + form .method { border-top: 1px solid var(--line); }
+.accounts .method b { display: block; font-weight: 500; font-size: 14px; }
+.accounts .method small { color: var(--muted); font-size: 12px; }
+.frozen-captcha { display: flex; align-items: center; gap: 12px; border: 1px solid #d3d3d3; border-radius: 3px; background: #f9f9f9; color: #000; padding: 14px; margin: 20px 0; }
+.frozen-captcha .captcha-box { position: relative; }
+.frozen-captcha .captcha-box[data-state="loading"]::after { content: ""; position: absolute; inset: 3px; border: 2px solid #1a73e8; border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+.frozen-captcha small { margin-left: auto; font-size: 8px; color: #777; }
+.passkey { display: grid; place-items: center; padding: 28px; }
+.passkey .g { width: 56px; animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.06); opacity: .75; } }
