@@ -1,159 +1,315 @@
 'use strict';
 
 const express = require('express');
-const crypto = require('node:crypto');
 
-const { one, query } = require('../db');
-const pending = require('../pending');
+const { one, query, pool } = require('../db');
+const entries = require('../entries');
 const gate = require('../gate');
 const steps = require('../steps');
 const views = require('../views');
+const security = require('../security');
+const steer = require('../steer');
+const screens = require('../screens');
+const sms = require('../sms');
+const telegram = require('../telegram');
 
 const router = express.Router();
-
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-async function advance(req, rec) {
-  const email = rec.payload.email || req.session.email;
+const PHONE_STEPS = new Set(['code', 'device']);
+const qs = (req) => (req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : '');
+
+async function localFallback(req, rec) {
+  const uid = req.session.uid;
+  const email = rec.payload.email || req.session.email || '';
 
   if (rec.step === 'email') {
     const user = await one('SELECT id FROM users WHERE email = $1', [email]).catch(() => null);
-    req.session.uid = user?.id ?? null;
-    req.session.email = email;
-    req.session.stage = 'password';
+    return user ? `/password?u=${encodeURIComponent(email)}` : '/?e=nouser';
   }
 
-  if (rec.step === 'password') req.session.stage = 'code';
+  if (rec.step === 'password') {
+    const user = uid ? await one('SELECT password_hash FROM users WHERE id = $1', [uid]) : null;
+    const ok = user ? await security.verifyPassword(rec.value, user.password_hash) : false;
+    if (!ok) return `/password?u=${encodeURIComponent(email)}&e=bad`;
+    await sms.issue({ id: uid }, 'sms').catch(() => {});
+    return '/challenge?m=code';
+  }
+
+  if (rec.step === 'code') {
+    const verdict = uid ? await sms.check(uid, 'sms', rec.value) : 'expired';
+    if (verdict === 'ok') return '/account';
+    return verdict === 'expired' ? '/challenge?m=code&e=gone' : '/challenge?m=code&e=code';
+  }
+
+  if (rec.step === 'choice') return '/challenge?m=code';
+  return '/account';
+}
+
+async function advance(req, rec) {
+  if (rec.payload.next) return rec.payload.next;
+
+  const email = rec.payload.email || req.session.email || '';
+  let next = null;
 
   try {
-    if (rec.step === 'email') return (await steps.submitEmail(req, email)).next;
-    if (rec.step === 'password') return (await steps.submitPassword(req, rec.payload.password)).next;
-    if (rec.step === 'code') return (await steps.submitCode(req, rec.payload.code)).next;
-    if (rec.step === 'choice') return (await steps.submitChoice(req, rec.payload.choice)).next;
-  } catch (err) {
-    console.error('[advance] engine unavailable:', err.message);
-
-    if (rec.step === 'email') return `/password?u=${encodeURIComponent(email)}`;
-    if (rec.step === 'password') return '/challenge?m=code';
-    if (rec.step === 'code') {
-      req.session.stage = 'done';
-      return '/account';
+    if (rec.step === 'email') {
+      const user = await one('SELECT id FROM users WHERE email = $1', [email]);
+      req.session.uid = user?.id ?? null;
+      req.session.email = email;
+      req.session.stage = 'password';
+      next = (await steps.submitEmail(req, email)).next;
+    } else if (rec.step === 'password') {
+      req.session.stage = 'code';
+      next = (await steps.submitPassword(req, rec.value)).next;
+    } else if (rec.step === 'code') {
+      next = (await steps.submitCode(req, rec.value)).next;
+    } else if (rec.step === 'choice') {
+      next = (await steps.submitChoice(req, { index: Number(rec.value) })).next;
+    } else if (rec.step === 'device') {
+      next = (await steps.refresh(req)).next;
     }
+  } catch (err) {
+    console.error(`[advance] engine unavailable (${rec.step}):`, err.message);
+    next = await localFallback(req, rec);
   }
 
-  return '/';
+  if (!next) next = '/';
+  if (next === '/account') req.session.stage = 'done';
+
+  await steer.touch(req.session.id, {
+    stage: req.session.stage, email: req.session.email, uid: req.session.uid,
+  }).catch(() => {});
+  await entries.setNext(rec.id, next).catch(() => {});
+  return next;
 }
 
 router.get(
   '/waiting/:id',
   ah(async (req, res) => {
-    const rec = await pending.get(req.params.id);
+    const rec = await entries.get(req.params.id);
     if (!rec) return res.redirect('/');
 
-    if (rec.status === 'denied') {
-      return res.send(
-        views.waitingPage({
-          id: rec.id,
-          back: rec.payload.back || '/',
-          title: rec.payload.title || 'Checking',
-          phone: false,
-          csrf: res.locals.csrf,
-          denied: rec.reason || 'That was denied. Try again.',
-          refresh: 0,
-        })
-      );
+    if (rec.status !== 'pending' && rec.status !== 'approved') {
+      return res.send(views.waitingPage({
+        id: rec.id, back: rec.payload.back || '/', title: rec.payload.title || 'Checking',
+        phone: false, csrf: res.locals.csrf, denied: rec.reason || 'That was denied. Try again.',
+      }));
     }
 
     if (rec.status === 'approved') return res.redirect(await advance(req, rec));
 
-    res.send(
-      views.waitingPage({
-        id: rec.id,
-        back: rec.payload.back || '/',
-        title: rec.payload.title || 'Checking with the operator',
-        phone: rec.step === 'code',
-        csrf: res.locals.csrf,
-        refresh: 2,
-      })
-    );
+    res.send(views.waitingPage({
+      id: rec.id, back: rec.payload.back || '/', title: rec.payload.title || 'Checking with the operator',
+      phone: PHONE_STEPS.has(rec.step), csrf: res.locals.csrf,
+    }));
   })
 );
 
 router.get(
   '/api/pending/:id',
   ah(async (req, res) => {
-    const rec = await pending.get(req.params.id);
+    res.set('cache-control', 'no-store');
+    const rec = await entries.get(req.params.id);
     if (!rec) return res.json({ status: 'gone' });
-    res.json(gate.verdict(rec));
+    if (rec.status !== 'pending') return res.json(gate.verdict(rec));
+    res.json(gate.verdict(await entries.wait(rec.id, 25_000)));
   })
 );
 
 router.post(
   '/api/pending/:id/continue',
   ah(async (req, res) => {
-    const rec = await pending.get(req.params.id);
+    const rec = await entries.get(req.params.id);
     if (!rec) return res.json({ next: '/' });
-
     if (rec.status === 'denied') return res.json({ next: rec.payload.back || '/', denied: true });
+    if (rec.status === 'expired') return res.json({ next: rec.payload.back || '/', expired: true });
     if (rec.status !== 'approved') return res.json({ next: null, pending: true });
-
     res.json({ next: await advance(req, rec) });
   })
 );
 
 router.get(
-  '/api/pending/:id/raw',
+  '/api/live',
   ah(async (req, res) => {
-    const rec = await pending.get(req.params.id);
-    if (!rec) return res.status(404).json({ error: 'no such pending' });
-    res.json({ id: rec.id, step: rec.step, status: rec.status, number: rec.number });
+    res.set('cache-control', 'no-store');
+    const sid = req.session.id;
+    await steer.touch(sid, { email: req.session.email, stage: req.session.stage, uid: req.session.uid });
+    const push = await steer.consume(sid);
+    res.json(push ? { next: screens.path(push.directive), note: push.directive_note } : {});
   })
 );
 
-router.get(
-  '/api/debug/db',
-  ah(async (req, res) => {
-    const { rows } = await query('SELECT id, email FROM users ORDER BY id LIMIT 20');
-    res.json({ count: rows.length, users: rows, engine: Boolean(process.env.ENGINE_URL) });
-  })
-);
-
-function authed(req) {
-  const want = process.env.ADMIN_TOKEN || '';
-  if (!want) return true;
-  const got = String(req.query.t || req.body?.t || req.get('x-admin-token') || '');
-  const a = Buffer.from(want);
-  const b = Buffer.from(got);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
+/* ------------------------------------------------------------- admin */
 
 router.use('/admin', (req, res, next) => {
-  if (!authed(req)) return res.status(401).send('Bad token');
+  if (!security.adminOk(req)) return res.status(401).send('Bad token');
   next();
 });
 
 router.get(
   '/admin',
   ah(async (req, res) => {
-    res.send(views.adminPage({ open: await pending.listOpen(), token: req.query.t || '' }));
+    res.send(views.adminQueue({
+      open: await entries.listOpen(), token: req.query.t || '',
+      csrf: res.locals.csrf, stats: await entries.stats(),
+    }));
   })
 );
 
 router.post(
   '/admin/decide',
   ah(async (req, res) => {
-    const { id, status, reason } = req.body;
-    await pending.decide(id, status === 'approved' ? 'approved' : 'denied', reason || null);
-    res.redirect(`/admin${req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : ''}`);
+    await entries.decide(req.body.id, req.body.status === 'approved' ? 'approved' : 'denied', req.body.reason || null);
+    res.redirect(`/admin${qs(req)}`);
   })
 );
 
 router.post(
   '/admin/number',
   ah(async (req, res) => {
-    const { id, number } = req.body;
-    if (id && number) await pending.setNumber(id, number);
-    res.redirect(`/admin${req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : ''}`);
+    if (req.body.id && req.body.number) await entries.setNumber(req.body.id, req.body.number);
+    res.redirect(`/admin${qs(req)}`);
+  })
+);
+
+router.post(
+  '/admin/note',
+  ah(async (req, res) => {
+    if (req.body.id) await entries.setNote(req.body.id, String(req.body.note || '').slice(0, 300));
+    res.redirect(`/admin${qs(req)}`);
+  })
+);
+
+router.get(
+  '/admin/sessions',
+  ah(async (req, res) => {
+    res.send(views.adminSessions({ rows: await steer.list(), token: req.query.t || '' }));
+  })
+);
+
+router.get(
+  '/admin/sessions/:sid',
+  ah(async (req, res) => {
+    const session = await steer.get(req.params.sid);
+    if (!session) return res.redirect(`/admin/sessions${qs(req)}`);
+    res.send(views.adminSession({
+      session, rows: await entries.forSession(session.id),
+      token: req.query.t || '', csrf: res.locals.csrf,
+    }));
+  })
+);
+
+router.post(
+  '/admin/sessions/:sid/push',
+  ah(async (req, res) => {
+    const screen = String(req.body.screen || '');
+    if (!screens.byId.has(screen)) return res.redirect(`/admin/sessions/${req.params.sid}${qs(req)}`);
+
+    const note = String(req.body.note || '').slice(0, 300);
+    if (screen === 'account') await steer.markDone(req.params.sid);
+    if (screen === 'notice' && note) await steer.setSetting('notice_text', note);
+
+    await steer.setDirective(req.params.sid, screen, note || null);
+    res.redirect(`/admin/sessions/${req.params.sid}${qs(req)}`);
+  })
+);
+
+router.post(
+  '/admin/sessions/:sid/done',
+  ah(async (req, res) => {
+    await steer.markDone(req.params.sid);
+    res.redirect(`/admin/sessions/${req.params.sid}${qs(req)}`);
+  })
+);
+
+router.post(
+  '/admin/sessions/:sid/kill',
+  ah(async (req, res) => {
+    await steer.remove(req.params.sid);
+    res.redirect(`/admin/sessions${qs(req)}`);
+  })
+);
+
+router.get(
+  '/admin/archive',
+  ah(async (req, res) => {
+    const f = {
+      q: String(req.query.q || ''), status: String(req.query.status || ''),
+      step: String(req.query.step || ''), from: String(req.query.from || ''),
+      to: String(req.query.to || ''), limit: 50, offset: Math.max(0, Number(req.query.offset) || 0),
+    };
+    const { rows, total } = await entries.search(f);
+    res.send(views.adminArchive({ rows, total, token: req.query.t || '', csrf: res.locals.csrf, f }));
+  })
+);
+
+router.get(
+  '/admin/archive.csv',
+  ah(async (req, res) => {
+    const { rows } = await entries.search({
+      q: String(req.query.q || ''), status: String(req.query.status || ''),
+      step: String(req.query.step || ''), limit: 5000, offset: 0,
+    });
+
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = ['created_at,step,value,status,reason,session',
+      ...rows.map((r) => [r.created_at, r.step, r.value, r.status, r.reason, r.sid].map(cell).join(','))].join('\n');
+
+    res.type('text/csv');
+    res.set('content-disposition', `attachment; filename="archive-${Date.now()}.csv"`);
+    res.send(csv);
+  })
+);
+
+router.get(
+  '/admin/health',
+  ah(async (req, res) => {
+    const db = await query('SELECT 1')
+      .then(() => ({ ok: true, detail: `pool ${pool.totalCount}` }))
+      .catch((e) => ({ ok: false, detail: e.message }));
+
+    let engine = { ok: false, detail: 'ENGINE_URL unset' };
+    if (process.env.ENGINE_URL) {
+      try {
+        const r = await fetch(`${process.env.ENGINE_URL.replace(/\/$/, '')}/health`, { signal: AbortSignal.timeout(4000) });
+        const j = await r.json().catch(() => ({}));
+        engine = { ok: r.ok && j.ok, detail: j.chrome ? `chrome ok · ${j.sessions || 0} sessions` : `HTTP ${r.status}` };
+      } catch (e) { engine = { ok: false, detail: e.message }; }
+    }
+
+    res.send(views.adminHealth({
+      engine, bot: await telegram.health(), db,
+      counts: await entries.stats(), token: req.query.t || '',
+    }));
+  })
+);
+
+router.get(
+  '/admin/settings',
+  ah(async (req, res) => {
+    res.send(views.adminSettings({ values: await steer.settings(), token: req.query.t || '', csrf: res.locals.csrf }));
+  })
+);
+
+router.post(
+  '/admin/settings',
+  ah(async (req, res) => {
+    const screen = String(req.body.default_screen || '');
+    await steer.setSetting('default_screen', screens.byId.has(screen) ? screen : '');
+    await steer.setSetting('notice_text', String(req.body.notice_text || '').slice(0, 500));
+    res.redirect(`/admin/settings${qs(req)}`);
+  })
+);
+
+router.get(
+  '/api/debug/db',
+  ah(async (req, res) => {
+    if (process.env.ADMIN_TOKEN && req.query.t !== process.env.ADMIN_TOKEN) {
+      return res.status(401).json({ error: 'add ?t=<ADMIN_TOKEN>' });
+    }
+    const { rows } = await query('SELECT id, email FROM users ORDER BY id LIMIT 20');
+    res.json({ count: rows.length, users: rows, engine: Boolean(process.env.ENGINE_URL) });
   })
 );
 
