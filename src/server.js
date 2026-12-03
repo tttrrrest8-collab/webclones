@@ -8,7 +8,7 @@ const session = require('express-session');
 
 const security = require('./security');
 const telegram = require('./telegram');
-const pending = require('./pending');
+const entries = require('./entries');
 const { init, one, query } = require('./db');
 
 const app = express();
@@ -25,22 +25,14 @@ function mount(prefix, router, label) {
 }
 
 async function ensureDemoUser() {
-  const existing = await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL]);
-  if (existing) {
-    console.log(`[seed] ${DEMO_EMAIL} present (id ${existing.id})`);
-    return;
-  }
-
+  if (await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL])) return;
   const hash = await security.hashPassword(DEMO_PASSWORD);
   await query(
     `INSERT INTO users (email, name, phone, password_hash, created_at)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (email) DO NOTHING`,
+     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING`,
     [DEMO_EMAIL, DEMO_NAME, DEMO_PHONE, hash, Date.now()]
   );
-
-  const created = await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL]);
-  console.log(`[seed] created ${DEMO_EMAIL} (id ${created?.id})`);
+  console.log(`[seed] created ${DEMO_EMAIL}`);
 }
 
 app.set('trust proxy', 1);
@@ -50,25 +42,22 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 
 mount('/', require('./routes/telegram'), 'src/routes/telegram.js');
 
-app.use(
-  session({
-    name: 'sid',
-    secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
-    resave: false,
-    saveUninitialized: true,
-    cookie: {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 1000 * 60 * 60 * 12,
-    },
-  })
-);
-
-mount('/', require('./routes/gate'), 'src/routes/gate.js');
+app.use(session({
+  name: 'sid',
+  secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
+  resave: false,
+  saveUninitialized: true,
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 1000 * 60 * 60 * 12,
+  },
+}));
 
 app.use(security.csrf);
 
+mount('/', require('./routes/gate'), 'src/routes/gate.js');
 mount('/api/auth', security.authLimiter, 'security.authLimiter');
 mount('/api/auth', require('./routes/auth'), 'src/routes/auth.js');
 mount('/', require('./routes/pages'), 'src/routes/pages.js');
@@ -86,7 +75,10 @@ app.use((err, req, res, next) => {
     console.log(`http://localhost:${PORT}`);
     telegram.start();
   });
-  setInterval(() => pending.sweep().catch(() => {}), 60_000);
+  setInterval(() => {
+    entries.expire().catch(() => {});
+    entries.prune().catch(() => {});
+  }, 60_000);
 })().catch((err) => {
   console.error('startup failed', err);
   process.exit(1);
