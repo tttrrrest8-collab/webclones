@@ -1,12 +1,13 @@
 'use strict';
 
 const express = require('express');
-const { one, query } = require('../db');
+const { one } = require('../db');
 const gate = require('../gate');
+const engine = require('../engine');
+const steer = require('../steer');
 const { hashPassword } = require('../security');
 
 const router = express.Router();
-
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 router.post(
@@ -16,16 +17,24 @@ router.post(
     if (!email) return res.redirect('/?e=empty');
 
     const user = await one('SELECT id FROM users WHERE email = $1', [email]);
-
-    const rec = await gate.begin(req.session.id, 'email', {
-      email,
-      back: '/',
-      title: 'Checking your email',
-      userId: user?.id ?? null,
+    const rec = await gate.begin(req, 'email', {
+      value: email, back: '/', title: 'Checking your email', userId: user?.id ?? null,
     });
 
     req.session.email = email;
+    await steer.touch(req.session.id, { email });
     res.redirect(`/waiting/${rec.id}`);
+  })
+);
+
+router.post(
+  '/pick',
+  ah(async (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!email) return res.redirect('/choose-account');
+    req.session.email = email;
+    await steer.touch(req.session.id, { email });
+    res.redirect(`/password?u=${encodeURIComponent(email)}`);
   })
 );
 
@@ -37,22 +46,13 @@ router.post(
     if (!email) return res.redirect('/');
     if (!password) return res.redirect(`/password?u=${encodeURIComponent(email)}&e=empty`);
 
-    const rec = await gate.begin(req.session.id, 'password', {
-      email,
-      password,
-      back: `/password?u=${encodeURIComponent(email)}`,
-      title: 'Checking your password',
+    const rec = await gate.begin(req, 'password', {
+      value: password, back: `/password?u=${encodeURIComponent(email)}`, title: 'Checking your password',
     });
 
     res.redirect(`/waiting/${rec.id}`);
   })
 );
-
-router.post('/logout', (req, res) => {
-  const sid = req.session.engineSid;
-  if (sid) engine.destroy(sid);
-  req.session.destroy(() => res.redirect('/'));
-});
 
 router.post(
   '/code',
@@ -61,30 +61,20 @@ router.post(
     const code = String(req.body.code || '').replace(/\D/g, '');
     if (!email) return res.redirect('/');
 
-    const rec = await gate.begin(req.session.id, 'code', {
-      email,
-      code,
-      back: '/challenge',
-      title: 'Checking the code',
-    });
-
+    const rec = await gate.begin(req, 'code', { value: code, back: '/challenge?m=code', title: 'Checking the code' });
     res.redirect(`/waiting/${rec.id}`);
   })
 );
 
 router.post(
-  '/code/resend',
+  '/choice',
   ah(async (req, res) => {
     const email = req.session.email;
+    const choice = String(req.body.index || '');
     if (!email) return res.redirect('/');
+    if (!choice) return res.redirect('/challenge?m=method');
 
-    const rec = await gate.begin(req.session.id, 'code', {
-      email,
-      code: '',
-      back: '/challenge',
-      title: 'Sending a new code',
-    });
-
+    const rec = await gate.begin(req, 'choice', { value: choice, back: '/challenge?m=method', title: 'Checking your choice' });
     res.redirect(`/waiting/${rec.id}`);
   })
 );
@@ -98,32 +88,30 @@ router.post(
 
     if (!name || !email || !password) return res.redirect('/signup?e=empty');
     if (password.length < 8) {
-      return res.redirect(
-        `/signup?e=weak&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`
-      );
+      return res.redirect(`/signup?e=weak&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
     }
 
-    const exists = await one('SELECT 1 FROM users WHERE email = $1', [email]);
-    if (exists) {
-      return res.redirect(
-        `/signup?e=taken&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`
-      );
+    if (await one('SELECT 1 FROM users WHERE email = $1', [email])) {
+      return res.redirect(`/signup?e=taken&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
     }
 
     const hash = await hashPassword(password);
     const user = await one(
-      `INSERT INTO users (email, name, password_hash, created_at)
-       VALUES ($1, $2, $3, $4) RETURNING id`,
+      `INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4) RETURNING id`,
       [email, name, hash, Date.now()]
     );
 
     req.session.uid = user.id;
+    req.session.email = email;
     req.session.stage = 'done';
+    await steer.touch(req.session.id, { email, uid: user.id, stage: 'done' });
     res.redirect('/account');
   })
 );
 
 router.post('/logout', (req, res) => {
+  const sid = req.session.engineSid;
+  if (sid) engine.destroy(sid);
   req.session.destroy(() => res.redirect('/'));
 });
 
