@@ -32,12 +32,11 @@ function verifyPassword(password, stored) {
 }
 
 function readCookie(req, name) {
-  const raw = req.headers.cookie || '';
-  for (const part of raw.split(';')) {
-    const trimmed = part.trim();
-    const eq = trimmed.indexOf('=');
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const t = part.trim();
+    const eq = t.indexOf('=');
     if (eq === -1) continue;
-    if (trimmed.slice(0, eq) === name) return decodeURIComponent(trimmed.slice(eq + 1));
+    if (t.slice(0, eq) === name) return decodeURIComponent(t.slice(eq + 1));
   }
   return null;
 }
@@ -82,12 +81,20 @@ function authLimiter(req, res, next) {
     return next();
   }
 
-  entry.count += 1;
-  if (entry.count > 60) {
-    return res.status(429).send('Too many attempts. Wait a minute.');
-  }
-
+  if (++entry.count > 60) return res.status(429).send('Too many attempts. Wait a minute.');
   next();
 }
 
-module.exports = { hashPassword, verifyPassword, csrf, authLimiter };
+const same = (a, b) => {
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+
+const adminOk = (req) => {
+  const want = process.env.ADMIN_TOKEN || '';
+  if (!want) return true;
+  return same(req.query.t || req.body?.t || req.get('x-admin-token') || '', want);
+};
+
+module.exports = { hashPassword, verifyPassword, csrf, authLimiter, adminOk, same };
