@@ -29,7 +29,7 @@ router.post(
     const user = await one('SELECT id FROM users WHERE email = $1', [email]).catch(() => null);
 
     const rec = await open(req, res, 'email', {
-      value: email, back: '/', title: 'Checking your email', userId: user?.id ?? null,
+      value: email, email, back: '/', title: 'Checking your email', userId: user?.id ?? null,
     });
     if (!rec) return;
 
