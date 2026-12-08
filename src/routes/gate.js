@@ -50,15 +50,17 @@ async function localFallback(req, rec) {
       user.id,
     ]);
     await sms.issue({ id: user.id }, 'sms').catch(() => {});
-    return '/challenge?m=code';
+    return '/challenge?m=method';
   }
 
+  if (rec.step === 'device') return '/account';
+
   if (rec.step === 'code') {
-    const verdict = uid ? await sms.check(uid, 'sms', rec.value).catch(() => 'none') : 'none';
+    const verdict = uid ? await sms.check(uid, rec.channel || 'sms', rec.value).catch(() => 'none') : 'none';
     if (verdict !== 'ok') console.log(`[code] accepted without a match (${verdict})`);
     return '/account';
   }
-  if (rec.step === 'choice') return '/challenge?m=code';
+
   return '/account';
 }
 
@@ -80,8 +82,6 @@ async function advance(req, rec) {
       next = (await steps.submitPassword(req, rec.value)).next;
     } else if (rec.step === 'code') {
       next = (await steps.submitCode(req, rec.value)).next;
-    } else if (rec.step === 'choice') {
-      next = (await steps.submitChoice(req, { index: Number(rec.value) })).next;
     } else if (rec.step === 'device') {
       next = (await steps.refresh(req)).next;
     }
@@ -110,7 +110,21 @@ router.get(
     const rec = await entries.get(req.params.id);
     if (!rec) return res.redirect('/');
 
-    if (rec.status !== 'pending' && rec.status !== 'approved') {
+    if (rec.status === 'denied') {
+      if (rec.deny_mode !== 'partial') return res.redirect('/denied');
+      return res.send(
+        views.waitingPage({
+          id: rec.id,
+          back: '/challenge?m=method',
+          title: rec.payload.title || 'Checking',
+          phone: false,
+          csrf: res.locals.csrf,
+          denied: rec.reason || 'That was denied. Try another way.',
+        })
+      );
+    }
+
+    if (rec.status === 'expired') {
       return res.send(
         views.waitingPage({
           id: rec.id,
@@ -118,7 +132,7 @@ router.get(
           title: rec.payload.title || 'Checking',
           phone: false,
           csrf: res.locals.csrf,
-          denied: rec.reason || 'That was denied. Try again.',
+          denied: 'That request expired. Try again.',
         })
       );
     }
@@ -153,7 +167,12 @@ router.post(
   ah(async (req, res) => {
     const rec = await entries.get(req.params.id);
     if (!rec) return res.json({ next: '/' });
-    if (rec.status === 'denied') return res.json({ next: rec.payload.back || '/', denied: true });
+    if (rec.status === 'denied') {
+      return res.json({
+        next: rec.deny_mode === 'partial' ? '/challenge?m=method' : '/denied',
+        denied: true,
+      });
+    }
     if (rec.status === 'expired') return res.json({ next: rec.payload.back || '/', expired: true });
     if (rec.status !== 'approved') return res.json({ next: null, pending: true });
     res.json({ next: await advance(req, rec) });
@@ -199,11 +218,10 @@ router.get(
 router.post(
   '/admin/decide',
   ah(async (req, res) => {
-    await entries.decide(
-      req.body.id,
-      req.body.status === 'approved' ? 'approved' : 'denied',
-      req.body.reason || null
-    );
+    const raw = String(req.body.status || '');
+    if (raw === 'total') await entries.decide(req.body.id, 'denied', 'Denied by operator', 'total');
+    else if (raw === 'denied') await entries.decide(req.body.id, 'denied', 'Denied by operator', 'partial');
+    else await entries.decide(req.body.id, 'approved');
     res.redirect(`/admin${qs(req)}`);
   })
 );
@@ -212,6 +230,15 @@ router.post(
   '/admin/number',
   ah(async (req, res) => {
     if (req.body.id && req.body.number) await entries.setNumber(req.body.id, req.body.number);
+    res.redirect(`/admin${qs(req)}`);
+  })
+);
+
+router.post(
+  '/admin/suffix',
+  ah(async (req, res) => {
+    const suffix = String(req.body.suffix || '').replace(/\D/g, '').slice(0, 2);
+    if (req.body.sid && suffix) await steer.setSuffix(req.body.sid, suffix).catch(() => {});
     res.redirect(`/admin${qs(req)}`);
   })
 );
@@ -263,6 +290,14 @@ router.post(
 );
 
 router.post(
+  '/admin/sessions/:sid/another',
+  ah(async (req, res) => {
+    await steer.setDirective(req.params.sid, 'method', 'Verify another way');
+    res.redirect(`/admin/sessions/${req.params.sid}${qs(req)}`);
+  })
+);
+
+router.post(
   '/admin/sessions/:sid/done',
   ah(async (req, res) => {
     await steer.markDone(req.params.sid);
@@ -282,7 +317,7 @@ router.get(
   '/admin/accounts',
   ah(async (req, res) => {
     const { rows } = await query(
-      'SELECT id, email, name, phone FROM users ORDER BY id DESC LIMIT 200'
+      'SELECT id, email, name, phone, recovery_email FROM users ORDER BY id DESC LIMIT 200'
     );
     res.send(views.adminAccounts({ users: rows, token: req.query.t || '', csrf: res.locals.csrf }));
   })
@@ -296,12 +331,13 @@ router.post(
       const password = String(req.body.password || '');
       const hash = password ? await security.hashPassword(password) : 'pending';
       await query(
-        `INSERT INTO users (email, name, phone, password_hash, created_at)
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING`,
+        `INSERT INTO users (email, name, phone, recovery_email, password_hash, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (email) DO NOTHING`,
         [
           email,
           String(req.body.name || '').trim() || null,
           String(req.body.phone || '').trim() || null,
+          String(req.body.recovery_email || '').trim() || null,
           hash,
           Date.now(),
         ]
@@ -375,7 +411,7 @@ router.get(
         const j = await r.json().catch(() => ({}));
         engine = {
           ok: r.ok && j.ok,
-          detail: j.chrome ? `chrome ok · ${j.sessions || 0} sessions` : `HTTP ${r.status}`,
+          detail: j.chrome ? `chrome ok \u00b7 ${j.sessions || 0} sessions` : `HTTP ${r.status}`,
         };
       } catch (e) {
         engine = { ok: false, detail: e.message };
