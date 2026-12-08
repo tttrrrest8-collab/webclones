@@ -56,15 +56,14 @@ const setNext = (id, next) =>
     [id, next]
   );
 
-async function decide(id, status, reason = null) {
+async function decide(id, status, reason = null, denyMode = null) {
   const row = await one(
-    `UPDATE entries SET status = $1, reason = $2, decided_at = $3
-     WHERE id = $4 AND status = 'pending' RETURNING *`,
-    [status, reason, Date.now(), id]
+    `UPDATE entries SET status = $1, reason = $2, decided_at = $3, deny_mode = $4
+     WHERE id = $5 AND status = 'pending' RETURNING *`,
+    [status, reason, Date.now(), denyMode, id]
   );
   return parse(row) || (await get(id));
 }
-
 async function wait(id, ms = 25_000) {
   const deadline = Date.now() + ms;
   for (;;) {
@@ -118,10 +117,12 @@ const expire = () =>
     [Date.now(), Date.now() - TTL_MS]
   );
 
+const setChannel = (id, channel) => query(`UPDATE entries SET channel = $1 WHERE id = $2`, [channel, id]);
+
 const prune = () =>
   query(`DELETE FROM entries WHERE status <> 'pending' AND created_at < $1`, [Date.now() - KEEP_MS]);
 
 module.exports = {
-  create, get, listOpen, newestOpen, forSession, setNumber, setNote, setNext,
+  create, setChannel, get, listOpen, newestOpen, forSession, setNumber, setNote, setNext,
   decide, wait, search, stats, expire, prune, TTL_MS,
 };
