@@ -51,7 +51,8 @@ async function check(userId, channel, code) {
      ORDER BY id DESC LIMIT 1`,
     [userId, channel]
   );
-  if (!row || Number(row.expires_at) < Date.now()) return 'expired';
+if (!row) return 'none';
+  if (Number(row.expires_at) < Date.now()) return 'expired';
   if (row.attempts >= MAX_ATTEMPTS) return 'locked';
 
   await query('UPDATE verification_codes SET attempts = attempts + 1 WHERE id = $1', [row.id]);
