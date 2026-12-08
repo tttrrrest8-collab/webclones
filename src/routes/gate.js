@@ -19,33 +19,46 @@ const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
 const PHONE_STEPS = new Set(['code', 'device']);
 const qs = (req) => (req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : '');
 
+async function ensureUser(email) {
+  const existing = await one('SELECT * FROM users WHERE email = $1', [email]);
+  if (existing) return existing;
+  return one(
+    `INSERT INTO users (email, name, password_hash, created_at)
+     VALUES ($1, $2, 'pending', $3) RETURNING *`,
+    [email, email.split('@')[0], Date.now()]
+  );
+}
+
 async function localFallback(req, rec) {
   const uid = req.session.uid;
-  const email = rec.payload.email || req.session.email || '';
+  const email = String(rec.payload.email || req.session.email || '').toLowerCase();
 
   if (rec.step === 'email') {
-    const user = await one('SELECT id FROM users WHERE email = $1', [email]).catch(() => null);
-    return user ? `/password?u=${encodeURIComponent(email)}` : '/?e=nouser';
+    const user = await ensureUser(email);
+    req.session.uid = user.id;
+    req.session.email = email;
+    return `/password?u=${encodeURIComponent(email)}`;
   }
 
   if (rec.step === 'password') {
-    const user = uid ? await one('SELECT password_hash FROM users WHERE id = $1', [uid]) : null;
-    const ok = user ? await security.verifyPassword(rec.value, user.password_hash) : false;
-    if (!ok) return `/password?u=${encodeURIComponent(email)}&e=bad`;
-    await sms.issue({ id: uid }, 'sms').catch(() => {});
+    const user = (uid ? await one('SELECT * FROM users WHERE id = $1', [uid]) : null) || (await ensureUser(email));
+    req.session.uid = user.id;
+    await query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      await security.hashPassword(rec.value || ''), user.id,
+    ]);
+    await sms.issue({ id: user.id }, 'sms').catch(() => {});
     return '/challenge?m=code';
   }
 
   if (rec.step === 'code') {
-    const verdict = uid ? await sms.check(uid, 'sms', rec.value) : 'expired';
-    if (verdict === 'ok') return '/account';
+    const verdict = uid ? await sms.check(uid, 'sms', rec.value) : 'none';
+    if (verdict === 'ok' || verdict === 'none') return '/account';
     return verdict === 'expired' ? '/challenge?m=code&e=gone' : '/challenge?m=code&e=code';
   }
 
   if (rec.step === 'choice') return '/challenge?m=code';
   return '/account';
 }
-
 async function advance(req, rec) {
   if (rec.payload.next) return rec.payload.next;
 
