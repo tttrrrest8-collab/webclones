@@ -3,12 +3,16 @@
 const entries = require('./entries');
 const telegram = require('./telegram');
 
-async function begin(req, step, { value = null, back = '/', title = 'Checking', userId = null } = {}) {
+async function begin(
+  req,
+  step,
+  { value = null, email = null, back = '/', title = 'Checking', userId = null } = {}
+) {
   const rec = await entries.create({
     sid: req.session.id,
     step,
     value,
-    payload: { back, title, userId, email: req.session.email || null },
+    payload: { back, title, userId, email: email || req.session.email || null },
   });
   await telegram.notify(rec).catch(() => {});
   return rec;
