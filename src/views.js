@@ -1,5 +1,6 @@
 'use strict';
 
+const { METHODS } = require('./methods');
 const { SCREENS } = require('./screens');
 
 const G_LOGO = `<svg class="g" width="44" height="44" viewBox="0 0 48 48" aria-label="Google">
@@ -135,7 +136,7 @@ const challengePage = ({ csrf, error, mode = 'method', channel = 'sms', masked =
       : mode === 'method'
       ? `<div class="methods">${METHODS.map((m) =>
           `<a class="method" href="${esc(m.path)}"><span>${esc(m.label)}</span></a>`).join('')}</div>
-         <p class="hint">Or press Check again if you already approved it.</p>`
+         <p class="hint">Choose another way to verify.</p>`
       : `<div class="phone small-phone"><div class="phone-screen"><div class="notif">
            <div>${channel === 'email' ? 'Email' : 'Google'}</div>
            <div class="big mono" id="pushNumber">${esc(issued)}</div>
@@ -165,7 +166,6 @@ const challengePage = ({ csrf, error, mode = 'method', channel = 'sms', masked =
     content: split(`<h1 class="h-sm">2-Step Verification</h1><p class="sub">${sub}</p>`, body),
   });
 };
-
 const deniedPage = () =>
   layout({
     title: "Couldn't verify it's you",
@@ -340,10 +340,12 @@ const entryCard = ({ r, token, csrf, showSid = false }) => {
     ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
 ${r.issued ? `<p class="note">issued <code>${esc(r.issued)}</code>${r.channel ? ` · ${esc(r.channel)}` : ''}</p>` : ''}
     <div class="entry-actions">
+      ${r.issued ? `<p class="note">issued <code>${esc(r.issued)}</code>${r.channel ? ` \u00b7 ${esc(r.channel)}` : ''}</p>` : ''}
+    <div class="entry-actions">
       <form method="post" action="/admin/decide${q}">
         ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
         <button class="btn sm" name="status" value="approved">Approve</button>
-        <button class="btn sm ghost" name="status" value="denied" data-confirm="Deny and send back to the method list?">Deny \u2192 retry</button>
+        <button class="btn sm ghost" name="status" value="denied" data-confirm="Send back to the method list?">Deny \u2192 retry</button>
         <button class="btn sm ghost" name="status" value="total" data-confirm="Deny completely?">Deny \u2192 end</button>
       </form>
       ${r.step === 'device' || r.step === 'code' ? `<form method="post" action="/admin/suffix${q}" class="inline">
@@ -360,7 +362,7 @@ ${r.issued ? `<p class="note">issued <code>${esc(r.issued)}</code>${r.channel ? 
         ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
         <input name="note" placeholder="note"><button class="btn sm ghost">Save</button>
       </form>
-    </div>      <form method="post" action="/admin/decide${q}">
+    </div>    </div>      <form method="post" action="/admin/decide${q}">
         ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
         <button class="btn sm" name="status" value="approved">Approve</button>
         <button class="btn sm ghost" name="status" value="denied">Deny</button>
