@@ -530,8 +530,6 @@ const adminSettings = ({ values, token, csrf }) =>
     </form>`,
   });
 
-const { METHODS } = require('./methods');
-
 module.exports = {
   G_LOGO, esc, ERRORS, csrfInput, errorBox, field, avatar, adminAccounts, codeBoxes,
   layout, signInPage, passwordPage, challengePage, signupPage, accountPage,
