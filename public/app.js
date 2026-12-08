@@ -110,7 +110,7 @@ if (waitRoot) {
     }
 
     if (data.status === 'pending') return poll();
-    if (data.status === 'approved') return proceed();
+   if (data.status === 'approved' || data.status === 'denied') return proceed();
     location.assign(back);
   };
 
