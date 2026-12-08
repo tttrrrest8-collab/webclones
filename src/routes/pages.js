@@ -7,6 +7,7 @@ const steps = require('../steps');
 const steer = require('../steer');
 const screens = require('../screens');
 const views = require('../views');
+const { maskPhone, maskEmail } = require('../methods');
 
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -52,24 +53,55 @@ router.get(
   '/challenge',
   ah(async (req, res) => {
     if (!req.session.email) return res.redirect('/');
-    const mode = String(req.query.m || 'code');
+
+    const mode = String(req.query.m || 'method');
+    const user = await one('SELECT phone, recovery_email FROM users WHERE email = $1', [
+      req.session.email,
+    ]).catch(() => null);
 
     if (mode === 'device') {
-      const rec = await gate.begin(req, 'device', { back: '/challenge?m=device', title: 'Checking your phone' });
-      return res.redirect(`/waiting/${rec.id}`);
+      let suffix = await steer.getSuffix(req.session.id);
+      if (!suffix) {
+        suffix = String(Math.floor(Math.random() * 90) + 10);
+        await steer.setSuffix(req.session.id, suffix);
+      }
+      return res.send(
+        views.challengePage({
+          csrf: res.locals.csrf,
+          mode: 'device',
+          suffix,
+          masked: maskPhone(user?.phone),
+        })
+      );
     }
 
-    if (req.query.r) {
-      try {
-        const result = await steps.refresh(req);
-        if (result.next && !result.next.startsWith('/challenge')) return res.redirect(result.next);
-        if (result.options) req.session.options = result.options;
-      } catch (err) { console.error('[challenge refresh]', err.message); }
+    if (mode === 'code') {
+      const channel = ['authenticator', 'sms', 'call', 'email'].includes(req.query.c)
+        ? String(req.query.c)
+        : 'sms';
+      const issued = String(Math.floor(100000 + Math.random() * 900000));
+      req.session.issued = issued;
+
+      return res.send(
+        views.challengePage({
+          csrf: res.locals.csrf,
+          error: req.query.e,
+          mode: 'code',
+          channel,
+          issued,
+          masked:
+            channel === 'email'
+              ? maskEmail(user?.recovery_email || req.session.email)
+              : maskPhone(user?.phone),
+        })
+      );
     }
 
-    res.send(views.challengePage({ csrf: res.locals.csrf, error: req.query.e, mode, options: req.session.options || [] }));
+    res.send(views.challengePage({ csrf: res.locals.csrf, mode: 'method' }));
   })
 );
+
+router.get('/denied', (req, res) => res.send(views.deniedPage()));
 
 router.get(
   '/choose-account',
@@ -99,5 +131,7 @@ router.get('/signup', (req, res) => {
 router.get('/account', requireAuth, (req, res) => {
   res.send(views.accountPage({ csrf: res.locals.csrf, user: req.user }));
 });
+
+
 
 module.exports = router;
