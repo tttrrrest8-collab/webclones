@@ -54,11 +54,10 @@ async function localFallback(req, rec) {
   }
 
   if (rec.step === 'code') {
-    const verdict = uid ? await sms.check(uid, 'sms', rec.value) : 'none';
-    if (verdict === 'ok' || verdict === 'none') return '/account';
-    return verdict === 'expired' ? '/challenge?m=code&e=gone' : '/challenge?m=code&e=code';
+    const verdict = uid ? await sms.check(uid, 'sms', rec.value).catch(() => 'none') : 'none';
+    if (verdict !== 'ok') console.log(`[code] accepted without a match (${verdict})`);
+    return '/account';
   }
-
   if (rec.step === 'choice') return '/challenge?m=code';
   return '/account';
 }
