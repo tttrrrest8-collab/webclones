@@ -118,36 +118,62 @@ const phoneMock = (number) => `
   <div>Google</div><div class="big" id="pushNumber">${esc(number || '--')}</div><div>Tap Yes to sign in</div>
 </div><div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div></div></div>`;
 
-const challengePage = ({ csrf, error, mode = 'code', options = [] }) => {
+const challengePage = ({ csrf, error, mode = 'method', channel = 'sms', masked = '', issued = '', suffix = '' }) => {
   const body =
     mode === 'device'
-      ? `${phoneMock()}<p class="hint">Approve on the phone, then press Check again.</p>
-         <div class="row end"><a class="btn" href="/challenge?m=device">Check again</a></div>`
+      ? `<div class="phone"><div class="phone-screen"><div class="notif">
+           <div>Google</div><div class="big" id="pushNumber">${esc(suffix || '--')}</div>
+           <div>Tap Yes to sign in</div></div>
+         <div class="notif-actions"><span class="yes">Yes</span><span class="no">No</span></div></div></div>
+         <p class="hint">${esc(masked)}</p>
+         <form method="post" action="/api/auth/device">
+           ${csrfInput(csrf)}
+           <input type="hidden" name="suffix" value="${esc(suffix)}">
+           <div class="row"><a class="btn-text" href="/challenge?m=method">Try another way</a>
+             <button class="btn" type="submit">Yes, it\u2019s me</button></div>
+         </form>`
       : mode === 'method'
-      ? `<div class="methods">${options.map((o, i) =>
-          `<form method="post" action="/api/auth/choice">${csrfInput(csrf)}
-            <input type="hidden" name="index" value="${i + 1}">
-            <button class="method" type="submit">${esc(o)}</button></form>`
-        ).join('') || '<p class="hint">No methods detected. Press Check again.</p>'}</div>
-         <div class="row end"><a class="btn-text" href="/challenge?m=method&r=1">Check again</a></div>`
-      : `<form method="post" action="/api/auth/code" novalidate id="codeForm">
-           ${csrfInput(csrf)}<input type="hidden" name="code" id="code" value="">
-           ${codeBoxes()}${errorBox(ERRORS[error] || '')}
-           <p class="hint">Enter the code Google sent you.</p>
-           <div class="row end"><button class="btn" type="submit">Next</button></div>
+      ? `<div class="methods">${METHODS.map((m) =>
+          `<a class="method" href="${esc(m.path)}"><span>${esc(m.label)}</span></a>`).join('')}</div>
+         <p class="hint">Or press Check again if you already approved it.</p>`
+      : `<div class="phone small-phone"><div class="phone-screen"><div class="notif">
+           <div>${channel === 'email' ? 'Email' : 'Google'}</div>
+           <div class="big mono" id="pushNumber">${esc(issued)}</div>
+           <div>${channel === 'email' ? 'Recovery code' : 'Verification code'}</div></div></div></div>
+         <p class="hint">Sent to ${esc(masked)}.</p>
+         <form method="post" action="/api/auth/code" novalidate id="codeForm">
+           ${csrfInput(csrf)}
+           <input type="hidden" name="code" id="code" value="">
+           <input type="hidden" name="channel" value="${esc(channel)}">
+           <input type="hidden" name="issued" value="${esc(issued)}">
+           ${codeBoxes()}
+           ${errorBox(ERRORS[error] || '')}
+           <div class="row"><a class="btn-text" href="/challenge?m=method">Try another way</a>
+             <button class="btn" type="submit">Next</button></div>
          </form>`;
+
+  const sub =
+    mode === 'device' ? 'A prompt was sent to your phone.'
+    : mode === 'method' ? 'Choose how you want to verify.'
+    : channel === 'authenticator' ? 'Enter the code from your Authenticator app.'
+    : channel === 'call' ? 'You will get a call with a code.'
+    : channel === 'email' ? 'A code was sent to your recovery email.'
+    : 'A code was sent by text message.';
 
   return layout({
     title: '2-Step Verification',
-    content: split(
-      `<h1 class="h-sm">2-Step Verification</h1><p class="sub">${
-        mode === 'device' ? 'Check your phone.'
-        : mode === 'method' ? 'Choose how you want to verify.'
-        : 'Enter the code to continue.'}</p>`,
-      body
-    ),
+    content: split(`<h1 class="h-sm">2-Step Verification</h1><p class="sub">${sub}</p>`, body),
   });
 };
+
+const deniedPage = () =>
+  layout({
+    title: "Couldn't verify it's you",
+    content: single(`<h1 class="h-sm">Couldn't verify it's you</h1>
+      <p class="sub">We couldn't confirm this sign-in. Start again to retry.</p>
+      <div class="row end"><a class="btn" href="/">Back to sign in</a></div>`),
+  });
+
 
 const signupPage = ({ csrf, error, email = '', name = '' }) =>
   layout({
@@ -312,8 +338,29 @@ const entryCard = ({ r, token, csrf, showSid = false }) => {
     <code class="entry-value">${esc(r.value || '(empty)')}</code>
     ${showSid ? `<a class="sid" href="/admin/sessions/${esc(r.sid)}${q}">${esc(r.sid.slice(0, 8))}</a>` : ''}
     ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
+${r.issued ? `<p class="note">issued <code>${esc(r.issued)}</code>${r.channel ? ` · ${esc(r.channel)}` : ''}</p>` : ''}
     <div class="entry-actions">
       <form method="post" action="/admin/decide${q}">
+        ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
+        <button class="btn sm" name="status" value="approved">Approve</button>
+        <button class="btn sm ghost" name="status" value="denied" data-confirm="Deny and send back to the method list?">Deny \u2192 retry</button>
+        <button class="btn sm ghost" name="status" value="total" data-confirm="Deny completely?">Deny \u2192 end</button>
+      </form>
+      ${r.step === 'device' || r.step === 'code' ? `<form method="post" action="/admin/suffix${q}" class="inline">
+        ${csrfInput(csrf)}<input type="hidden" name="sid" value="${esc(r.sid)}">
+        <input name="suffix" placeholder="42" inputmode="numeric" maxlength="2">
+        <button class="btn sm ghost">Digits</button>
+      </form>` : ''}
+      <form method="post" action="/admin/number${q}" class="inline">
+        ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
+        <input name="number" placeholder="code" maxlength="6">
+        <button class="btn sm ghost">Set code</button>
+      </form>
+      <form method="post" action="/admin/note${q}" class="inline">
+        ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
+        <input name="note" placeholder="note"><button class="btn sm ghost">Save</button>
+      </form>
+    </div>      <form method="post" action="/admin/decide${q}">
         ${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}">
         <button class="btn sm" name="status" value="approved">Approve</button>
         <button class="btn sm ghost" name="status" value="denied">Deny</button>
