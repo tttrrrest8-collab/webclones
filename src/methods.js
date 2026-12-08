@@ -13,11 +13,11 @@ const byId = new Map(METHODS.map((m) => [m.id, m]));
 const maskEmail = (value) => {
   const [user, domain] = String(value || '').split('@');
   if (!domain) return 'your recovery email';
-  const head = user.slice(0, 1);
-  const tail = domain.slice(0, 1);
-  return `${head}\u2022\u2022\u2022@${tail}\u2022\u2022\u2022.${domain.split('.').pop()}`;
+  const tld = domain.split('.').pop();
+  return `${user.slice(0, 1)}\u2022\u2022\u2022@${domain.slice(0, 1)}\u2022\u2022\u2022.${tld}`;
 };
 
-const maskPhone = (value) => (value ? `\u2022\u2022\u2022 \u2022\u2022\u2022 ${String(value).slice(-2)}` : '\u2022\u2022\u2022 \u2022\u2022\u2022 \u2022\u2022');
+const maskPhone = (value) =>
+  value ? `\u2022\u2022\u2022 \u2022\u2022\u2022 ${String(value).slice(-2)}` : '\u2022\u2022\u2022 \u2022\u2022\u2022 \u2022\u2022';
 
 module.exports = { METHODS, byId, maskEmail, maskPhone };
