@@ -482,7 +482,7 @@ const adminSettings = ({ values, token, csrf }) =>
   });
 
 module.exports = {
-  G_LOGO, esc, ERRORS, csrfInput, errorBox, field, avatar, codeBoxes,
+  G_LOGO, esc, ERRORS, csrfInput, errorBox, field, avatar, adminAccounts, codeBoxes,
   layout, signInPage, passwordPage, challengePage, signupPage, accountPage,
   chooseAccountPage, noticePage, blockedPage, captchaPage, passkeyPage, errorPage,
   waitingPage, adminQueue, adminSessions, adminSession, adminArchive, adminHealth, adminSettings,
