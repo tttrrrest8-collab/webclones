@@ -102,6 +102,13 @@ async function init() {
       created_at BIGINT NOT NULL
     );
   `);
+
+await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS channel TEXT;`);
+  await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS deny_mode TEXT;`);
+  await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS issued TEXT;`);
+  await query(`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS suffix TEXT;`);
+  await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_email TEXT;`);
+  
 }
 
 async function ensureSchema(attempts = 6) {
