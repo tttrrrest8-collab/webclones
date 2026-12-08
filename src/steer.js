@@ -57,4 +57,11 @@ const setSetting = (key, value) =>
     [key, value]
   );
 
+const setSuffix = (sid, suffix) => query('UPDATE sessions SET suffix = $1 WHERE id = $2', [suffix, sid]);
+
+async function getSuffix(sid) {
+  const row = await one('SELECT suffix FROM sessions WHERE id = $1', [sid]);
+  return row?.suffix || null;
+}
+
 module.exports = { touch, get, list, setDirective, consume, markDone, remove, settings, setSetting };
