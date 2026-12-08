@@ -20,6 +20,16 @@ async function one(text, params) {
   return rows[0] || null;
 }
 
+const WANT = ['users', 'sessions', 'entries', 'settings', 'verification_codes', 'outbox'];
+
+async function tables() {
+  const { rows } = await query(
+    `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
+  );
+  const have = new Set(rows.map((r) => r.tablename));
+  return Object.fromEntries(WANT.map((w) => [w, have.has(w)]));
+}
+
 async function init() {
   await query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -94,4 +104,17 @@ async function init() {
   `);
 }
 
-module.exports = { pool, query, one, init };
+async function ensureSchema(attempts = 6) {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      await init();
+      return true;
+    } catch (err) {
+      console.error(`[schema] attempt ${i}/${attempts}: ${err.message}`);
+      await new Promise((r) => setTimeout(r, 1000 * i));
+    }
+  }
+  return false;
+}
+
+module.exports = { pool, query, one, init, ensureSchema, tables };
