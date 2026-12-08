@@ -257,6 +257,7 @@ const NAV = [
   ['queue', '/admin', 'Queue'],
   ['sessions', '/admin/sessions', 'Live sessions'],
   ['archive', '/admin/archive', 'Archive'],
+  ['accounts', '/admin/accounts', 'Accounts'],
   ['health', '/admin/health', 'Health'],
   ['settings', '/admin/settings', 'Settings'],
 ];
@@ -426,6 +427,31 @@ const adminArchive = ({ rows, total, token, csrf, f }) => {
         : ''}</p>`,
   });
 };
+
+const adminAccounts = ({ users, token, csrf }) =>
+  adminLayout({
+    section: 'accounts', token, title: 'Accounts', sub: `${users.length} known`,
+    body: `
+      <form method="post" action="/admin/accounts/add${qstr(token)}" class="panel-block filters">
+        ${csrfInput(csrf)}
+        <input name="email" type="email" placeholder="email" required>
+        <input name="name" placeholder="name">
+        <input name="phone" placeholder="phone">
+        <input name="password" placeholder="password (optional)">
+        <button class="btn sm">Add</button>
+      </form>
+      <table class="grid">
+        <thead><tr><th>Email</th><th>Name</th><th>Phone</th><th></th></tr></thead>
+        <tbody>${users.map((u) => `<tr>
+          <td><code>${esc(u.email)}</code></td>
+          <td>${esc(u.name || '')}</td>
+          <td>${esc(u.phone || '')}</td>
+          <td><form method="post" action="/admin/accounts/${u.id}/delete${qstr(token)}">
+            ${csrfInput(csrf)}
+            <button class="btn sm ghost" data-confirm="Delete ${esc(u.email)}?">Delete</button></form></td>
+        </tr>`).join('') || '<tr><td colspan="4" class="empty">No accounts.</td></tr>'}</tbody>
+      </table>`,
+  });
 
 const adminHealth = ({ engine, bot, db, counts, token }) =>
   adminLayout({
