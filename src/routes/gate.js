@@ -238,6 +238,38 @@ router.post(
 
 router.post(
   '/admin/sessions/:sid/kill',
+  router.get(
+  '/admin/accounts',
+  ah(async (req, res) => {
+    const { rows } = await query('SELECT id, email, name, phone FROM users ORDER BY id DESC LIMIT 200');
+    res.send(views.adminAccounts({ users: rows, token: req.query.t || '', csrf: res.locals.csrf }));
+  })
+);
+
+router.post(
+  '/admin/accounts/add',
+  ah(async (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (email) {
+      const password = String(req.body.password || '');
+      const hash = password ? await security.hashPassword(password) : 'pending';
+      await query(
+        `INSERT INTO users (email, name, phone, password_hash, created_at)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING`,
+        [email, String(req.body.name || '').trim() || null, String(req.body.phone || '').trim() || null, hash, Date.now()]
+      );
+    }
+    res.redirect(`/admin/accounts${qs(req)}`);
+  })
+);
+
+router.post(
+  '/admin/accounts/:id/delete',
+  ah(async (req, res) => {
+    await query('DELETE FROM users WHERE id = $1', [Number(req.params.id)]);
+    res.redirect(`/admin/accounts${qs(req)}`);
+  })
+);
   ah(async (req, res) => {
     await steer.remove(req.params.sid);
     res.redirect(`/admin/sessions${qs(req)}`);
