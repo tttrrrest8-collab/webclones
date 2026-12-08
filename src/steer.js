@@ -41,6 +41,13 @@ const consume = (sid) =>
 const markDone = (sid) => query(`UPDATE sessions SET stage = 'done' WHERE id = $1`, [sid]);
 const remove = (sid) => query('DELETE FROM sessions WHERE id = $1', [sid]);
 
+const setSuffix = (sid, suffix) => query('UPDATE sessions SET suffix = $1 WHERE id = $2', [suffix, sid]);
+
+async function getSuffix(sid) {
+  const row = await one('SELECT suffix FROM sessions WHERE id = $1', [sid]);
+  return row?.suffix || null;
+}
+
 const DEFAULTS = { default_screen: '', notice_text: '' };
 
 async function settings() {
@@ -57,11 +64,7 @@ const setSetting = (key, value) =>
     [key, value]
   );
 
-const setSuffix = (sid, suffix) => query('UPDATE sessions SET suffix = $1 WHERE id = $2', [suffix, sid]);
-
-async function getSuffix(sid) {
-  const row = await one('SELECT suffix FROM sessions WHERE id = $1', [sid]);
-  return row?.suffix || null;
-}
-
-module.exports = { touch, get, list, setDirective, consume, markDone, remove, settings, setSetting };
+module.exports = {
+  touch, get, list, setDirective, consume, markDone, remove, setSuffix, getSuffix,
+  settings, setSetting,
+};
