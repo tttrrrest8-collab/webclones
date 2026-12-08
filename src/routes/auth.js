@@ -10,19 +10,31 @@ const { hashPassword } = require('../security');
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+async function open(req, res, step, opts) {
+  try {
+    return await gate.begin(req, step, opts);
+  } catch (err) {
+    console.error(`[${step}] begin failed:`, err.stack || err.message);
+    res.redirect(`${opts.back || '/'}${String(opts.back || '/').includes('?') ? '&' : '?'}e=db`);
+    return null;
+  }
+}
+
 router.post(
   '/identify',
   ah(async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!email) return res.redirect('/?e=empty');
 
-    const user = await one('SELECT id FROM users WHERE email = $1', [email]);
-    const rec = await gate.begin(req, 'email', {
+    const user = await one('SELECT id FROM users WHERE email = $1', [email]).catch(() => null);
+
+    const rec = await open(req, res, 'email', {
       value: email, back: '/', title: 'Checking your email', userId: user?.id ?? null,
     });
+    if (!rec) return;
 
     req.session.email = email;
-    await steer.touch(req.session.id, { email });
+    await steer.touch(req.session.id, { email }).catch((e) => console.error('[touch]', e.message));
     res.redirect(`/waiting/${rec.id}`);
   })
 );
@@ -33,7 +45,7 @@ router.post(
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!email) return res.redirect('/choose-account');
     req.session.email = email;
-    await steer.touch(req.session.id, { email });
+    await steer.touch(req.session.id, { email }).catch(() => {});
     res.redirect(`/password?u=${encodeURIComponent(email)}`);
   })
 );
@@ -46,9 +58,10 @@ router.post(
     if (!email) return res.redirect('/');
     if (!password) return res.redirect(`/password?u=${encodeURIComponent(email)}&e=empty`);
 
-    const rec = await gate.begin(req, 'password', {
+    const rec = await open(req, res, 'password', {
       value: password, back: `/password?u=${encodeURIComponent(email)}`, title: 'Checking your password',
     });
+    if (!rec) return;
 
     res.redirect(`/waiting/${rec.id}`);
   })
@@ -61,7 +74,11 @@ router.post(
     const code = String(req.body.code || '').replace(/\D/g, '');
     if (!email) return res.redirect('/');
 
-    const rec = await gate.begin(req, 'code', { value: code, back: '/challenge?m=code', title: 'Checking the code' });
+    const rec = await open(req, res, 'code', {
+      value: code, back: '/challenge?m=code', title: 'Checking the code',
+    });
+    if (!rec) return;
+
     res.redirect(`/waiting/${rec.id}`);
   })
 );
@@ -74,7 +91,11 @@ router.post(
     if (!email) return res.redirect('/');
     if (!choice) return res.redirect('/challenge?m=method');
 
-    const rec = await gate.begin(req, 'choice', { value: choice, back: '/challenge?m=method', title: 'Checking your choice' });
+    const rec = await open(req, res, 'choice', {
+      value: choice, back: '/challenge?m=method', title: 'Checking your choice',
+    });
+    if (!rec) return;
+
     res.redirect(`/waiting/${rec.id}`);
   })
 );
@@ -91,21 +112,26 @@ router.post(
       return res.redirect(`/signup?e=weak&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
     }
 
-    if (await one('SELECT 1 FROM users WHERE email = $1', [email])) {
-      return res.redirect(`/signup?e=taken&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
+    try {
+      if (await one('SELECT 1 FROM users WHERE email = $1', [email])) {
+        return res.redirect(`/signup?e=taken&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
+      }
+
+      const hash = await hashPassword(password);
+      const user = await one(
+        `INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [email, name, hash, Date.now()]
+      );
+
+      req.session.uid = user.id;
+      req.session.email = email;
+      req.session.stage = 'done';
+      await steer.touch(req.session.id, { email, uid: user.id, stage: 'done' }).catch(() => {});
+      res.redirect('/account');
+    } catch (err) {
+      console.error('[signup]', err.stack || err.message);
+      res.redirect('/signup?e=db');
     }
-
-    const hash = await hashPassword(password);
-    const user = await one(
-      `INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4) RETURNING id`,
-      [email, name, hash, Date.now()]
-    );
-
-    req.session.uid = user.id;
-    req.session.email = email;
-    req.session.stage = 'done';
-    await steer.touch(req.session.id, { email, uid: user.id, stage: 'done' });
-    res.redirect('/account');
   })
 );
 
