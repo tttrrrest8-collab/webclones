@@ -23,9 +23,7 @@ async function one(text, params) {
 const WANT = ['users', 'sessions', 'entries', 'settings', 'verification_codes', 'outbox'];
 
 async function tables() {
-  const { rows } = await query(
-    `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
-  );
+  const { rows } = await query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`);
   const have = new Set(rows.map((r) => r.tablename));
   return Object.fromEntries(WANT.map((w) => [w, have.has(w)]));
 }
@@ -33,13 +31,14 @@ async function tables() {
 async function init() {
   await query(`
     CREATE TABLE IF NOT EXISTS users (
-      id            SERIAL PRIMARY KEY,
-      email         TEXT NOT NULL UNIQUE,
-      name          TEXT,
-      phone         TEXT,
-      password_hash TEXT NOT NULL,
-      totp_secret   TEXT,
-      created_at    BIGINT NOT NULL
+      id             SERIAL PRIMARY KEY,
+      email          TEXT NOT NULL UNIQUE,
+      name           TEXT,
+      phone          TEXT,
+      recovery_email TEXT,
+      password_hash  TEXT NOT NULL,
+      totp_secret    TEXT,
+      created_at     BIGINT NOT NULL
     );
   `);
 
@@ -49,6 +48,7 @@ async function init() {
       email          TEXT,
       uid            INTEGER,
       stage          TEXT,
+      suffix         TEXT,
       directive      TEXT,
       directive_note TEXT,
       created_at     BIGINT NOT NULL,
@@ -63,6 +63,9 @@ async function init() {
       step       TEXT NOT NULL,
       value      TEXT,
       number     TEXT,
+      issued     TEXT,
+      channel    TEXT,
+      deny_mode  TEXT,
       payload    TEXT NOT NULL DEFAULT '{}',
       status     TEXT NOT NULL DEFAULT 'pending',
       reason     TEXT,
@@ -103,12 +106,11 @@ async function init() {
     );
   `);
 
-await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS channel TEXT;`);
+  await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_email TEXT;`);
+  await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS channel TEXT;`);
   await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS deny_mode TEXT;`);
   await query(`ALTER TABLE entries ADD COLUMN IF NOT EXISTS issued TEXT;`);
   await query(`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS suffix TEXT;`);
-  await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_email TEXT;`);
-  
 }
 
 async function ensureSchema(attempts = 6) {
