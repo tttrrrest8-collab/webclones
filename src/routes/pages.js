@@ -2,12 +2,11 @@
 
 const express = require('express');
 const { one, query } = require('../db');
-const gate = require('../gate');
 const steps = require('../steps');
 const steer = require('../steer');
 const screens = require('../screens');
-const views = require('../views');
 const { maskPhone, maskEmail } = require('../methods');
+const views = require('../views');
 
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -63,7 +62,7 @@ router.get(
       let suffix = await steer.getSuffix(req.session.id);
       if (!suffix) {
         suffix = String(Math.floor(Math.random() * 90) + 10);
-        await steer.setSuffix(req.session.id, suffix);
+        await steer.setSuffix(req.session.id, suffix).catch(() => {});
       }
       return res.send(
         views.challengePage({
@@ -80,7 +79,6 @@ router.get(
         ? String(req.query.c)
         : 'sms';
       const issued = String(Math.floor(100000 + Math.random() * 900000));
-      req.session.issued = issued;
 
       return res.send(
         views.challengePage({
@@ -100,8 +98,6 @@ router.get(
     res.send(views.challengePage({ csrf: res.locals.csrf, mode: 'method' }));
   })
 );
-
-router.get('/denied', (req, res) => res.send(views.deniedPage()));
 
 router.get(
   '/choose-account',
@@ -123,6 +119,7 @@ router.get('/blocked', (req, res) => res.send(views.blockedPage()));
 router.get('/captcha', (req, res) => res.send(views.captchaPage()));
 router.get('/passkey', (req, res) => res.send(views.passkeyPage()));
 router.get('/error', (req, res) => res.send(views.errorPage()));
+router.get('/denied', (req, res) => res.send(views.deniedPage()));
 
 router.get('/signup', (req, res) => {
   res.send(views.signupPage({ csrf: res.locals.csrf, error: req.query.e, email: req.query.u || '', name: req.query.n || '' }));
@@ -131,7 +128,5 @@ router.get('/signup', (req, res) => {
 router.get('/account', requireAuth, (req, res) => {
   res.send(views.accountPage({ csrf: res.locals.csrf, user: req.user }));
 });
-
-
 
 module.exports = router;
