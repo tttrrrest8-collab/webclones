@@ -21,6 +21,7 @@ const ERRORS = {
   weak: 'Password must be at least 8 characters.',
   taken: 'That email is already in use.',
   gone: 'That request expired. Start over.',
+  db: 'Database hiccup. Try again.',
 };
 
 const csrfInput = (t) => (t ? `<input type="hidden" name="_csrf" value="${esc(t)}">` : '');
