@@ -1,11 +1,11 @@
 'use strict';
 
 const METHODS = [
-  { id: 'device', label: 'Tap Yes, it\u2019s me on your phone', kind: 'device' },
-  { id: 'authenticator', label: 'Enter a code from your Authenticator app', kind: 'code' },
-  { id: 'sms', label: 'Get a code by text message', kind: 'code' },
-  { id: 'call', label: 'Get a code by phone call', kind: 'code' },
-  { id: 'email', label: 'Get a code at your recovery email', kind: 'code' },
+  { id: 'device', label: 'Tap Yes, it\u2019s me on your phone', kind: 'device', path: '/challenge?m=device' },
+  { id: 'authenticator', label: 'Enter a code from your Authenticator app', kind: 'code', path: '/challenge?m=code&c=authenticator' },
+  { id: 'sms', label: 'Get a code by text message', kind: 'code', path: '/challenge?m=code&c=sms' },
+  { id: 'call', label: 'Get a code by phone call', kind: 'code', path: '/challenge?m=code&c=call' },
+  { id: 'email', label: 'Get a code at your recovery email', kind: 'code', path: '/challenge?m=code&c=email' },
 ];
 
 const byId = new Map(METHODS.map((m) => [m.id, m]));
