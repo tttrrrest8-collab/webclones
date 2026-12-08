@@ -6,6 +6,7 @@ const gate = require('../gate');
 const engine = require('../engine');
 const steer = require('../steer');
 const { hashPassword } = require('../security');
+const entries = require('../entries');
 
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -69,18 +70,15 @@ router.post(
 
 router.post(
   '/code',
-  ah(async (req, res) => {
-    const email = req.session.email;
-    const code = String(req.body.code || '').replace(/\D/g, '');
-    if (!email) return res.redirect('/');
-
-    const rec = await open(req, res, 'code', {
-      value: code, back: '/challenge?m=code', title: 'Checking the code',
+ const rec = await open(req, res, 'code', {
+      value: code, email, back: '/challenge?m=method', title: 'Checking the code',
     });
     if (!rec) return;
 
+    await entries.setChannel(rec.id, String(req.body.channel || 'sms')).catch(() => {});
+    if (req.body.issued) await entries.setNumber(rec.id, String(req.body.issued)).catch(() => {});
+
     res.redirect(`/waiting/${rec.id}`);
-  })
 );
 
 router.post(
