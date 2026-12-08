@@ -9,7 +9,7 @@ const session = require('express-session');
 const security = require('./security');
 const telegram = require('./telegram');
 const entries = require('./entries');
-const { init, one, query } = require('./db');
+const { ensureSchema, tables, one, query } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -25,20 +25,36 @@ function mount(prefix, router, label) {
 }
 
 async function ensureDemoUser() {
-  if (await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL])) return;
-  const hash = await security.hashPassword(DEMO_PASSWORD);
-  await query(
-    `INSERT INTO users (email, name, phone, password_hash, created_at)
-     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING`,
-    [DEMO_EMAIL, DEMO_NAME, DEMO_PHONE, hash, Date.now()]
-  );
-  console.log(`[seed] created ${DEMO_EMAIL}`);
+  try {
+    if (await one('SELECT id FROM users WHERE email = $1', [DEMO_EMAIL])) return;
+    const hash = await security.hashPassword(DEMO_PASSWORD);
+    await query(
+      `INSERT INTO users (email, name, phone, password_hash, created_at)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (email) DO NOTHING`,
+      [DEMO_EMAIL, DEMO_NAME, DEMO_PHONE, hash, Date.now()]
+    );
+    console.log(`[seed] created ${DEMO_EMAIL}`);
+  } catch (err) {
+    console.error('[seed] failed:', err.message);
+  }
 }
 
 app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+app.get('/healthz', async (req, res) => {
+  const t = await tables().catch((e) => ({ error: e.message }));
+  const ok = Boolean(t) && !t.error && Object.values(t).every(Boolean);
+  res.status(ok ? 200 : 503).json({
+    ok,
+    tables: t,
+    engine: Boolean(process.env.ENGINE_URL),
+    telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
+    node: process.version,
+  });
+});
 
 mount('/', require('./routes/telegram'), 'src/routes/telegram.js');
 
@@ -63,18 +79,25 @@ mount('/api/auth', require('./routes/auth'), 'src/routes/auth.js');
 mount('/', require('./routes/pages'), 'src/routes/pages.js');
 
 app.use((req, res) => res.status(404).send('Not found'));
+
 app.use((err, req, res, next) => {
-  console.error(err);
+  console.error('[500]', req.method, req.originalUrl, '\n', err.stack || err.message);
+  if (req.query.debug || req.get('accept')?.includes('application/json')) {
+    return res.status(500).json({ error: err.message, where: `${req.method} ${req.originalUrl}` });
+  }
   res.status(500).send('Something went wrong');
 });
 
 (async () => {
-  await init();
+  const ok = await ensureSchema();
+  console.log(`[schema] ${ok ? 'ready' : 'INCOMPLETE — see errors above'}`);
   await ensureDemoUser();
+
   app.listen(PORT, () => {
     console.log(`http://localhost:${PORT}`);
     telegram.start();
   });
+
   setInterval(() => {
     entries.expire().catch(() => {});
     entries.prune().catch(() => {});
