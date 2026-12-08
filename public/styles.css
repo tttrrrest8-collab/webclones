@@ -323,6 +323,10 @@ h1.h-sm { font-size: clamp(24px, 2.1vw, 40px); }
 .methods form { display: block; flex: none; }
 .methods form + form .method { border-top: 1px solid var(--line); }
 
+.methods a.method { text-decoration: none; color: inherit; }
+.small-phone { width: 150px; height: 190px; }
+.mono { font-family: ui-monospace, Menlo, monospace; letter-spacing: 2px; }
+
 .method {
   position: relative;
   isolation: isolate;
