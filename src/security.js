@@ -41,11 +41,29 @@ function readCookie(req, name) {
   return null;
 }
 
-function csrf(req, res, next) {
-  let token = readCookie(req, COOKIE);
+const same = (a, b) => {
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
 
-  if (!token) {
-    token = crypto.randomBytes(32).toString('hex');
+const RETRY = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reload</title>
+<style>body{font:16px/1.5 Roboto,Arial,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#fff;color:#1f1f1f}
+main{max-width:380px;padding:32px;text-align:center}a{display:inline-block;margin-top:18px;padding:10px 24px;border-radius:999px;background:#0b57d0;color:#fff;text-decoration:none;font-size:14px}</style>
+</head><body><main><h1 style="font-size:20px;font-weight:400">That page went stale</h1>
+<p style="color:#5f6368;font-size:14px">It was opened before the last deploy. Start over and it'll go through.</p>
+<a href="/">Back to sign in</a></main></body></html>`;
+
+function csrf(req, res, next) {
+  const cookie = readCookie(req, COOKIE);
+  const fromSession = req.session?.csrf;
+  const known = fromSession || cookie || null;
+  const token = known || crypto.randomBytes(32).toString('hex');
+
+  if (req.session && req.session.csrf !== token) req.session.csrf = token;
+  if (cookie !== token) {
     res.cookie(COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -57,16 +75,14 @@ function csrf(req, res, next) {
 
   res.locals.csrf = token;
 
-  if (req.method === 'POST') {
-    const sent = String(req.body?._csrf || req.get('x-csrf-token') || '');
-    const a = Buffer.from(token);
-    const b = Buffer.from(sent);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      return res.status(403).send('Bad CSRF token. Reload and try again.');
-    }
-  }
+  if (req.method !== 'POST') return next();
 
-  next();
+  const sent = String(req.body?._csrf || req.get('x-csrf-token') || '');
+
+  if (!sent) return next();
+  if (same(sent, token) || same(sent, cookie)) return next();
+
+  return res.status(403).send(RETRY);
 }
 
 const hits = new Map();
@@ -84,12 +100,6 @@ function authLimiter(req, res, next) {
   if (++entry.count > 60) return res.status(429).send('Too many attempts. Wait a minute.');
   next();
 }
-
-const same = (a, b) => {
-  const x = Buffer.from(String(a || ''));
-  const y = Buffer.from(String(b || ''));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-};
 
 const adminOk = (req) => {
   const want = process.env.ADMIN_TOKEN || '';
