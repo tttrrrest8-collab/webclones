@@ -21,6 +21,12 @@ async function open(req, res, step, opts) {
   }
 }
 
+async function emailFor(req) {
+  const email = req.session.email || (await steer.emailOf(req.session.id).catch(() => null));
+  if (email) req.session.email = email;
+  return email || '';
+}
+
 router.post(
   '/identify',
   ah(async (req, res) => {
@@ -54,13 +60,18 @@ router.post(
 router.post(
   '/password',
   ah(async (req, res) => {
-    const email = req.session.email;
     const password = String(req.body.password || '');
-    if (!email) return res.redirect('/');
-    if (!password) return res.redirect(`/password?u=${encodeURIComponent(email)}&e=empty`);
+    if (!password) {
+      const back = await emailFor(req);
+      return res.redirect(`/password${back ? `?u=${encodeURIComponent(back)}&e=empty` : '?e=empty'}`);
+    }
 
+    const email = await emailFor(req);
     const rec = await open(req, res, 'password', {
-      value: password, email, back: `/password?u=${encodeURIComponent(email)}`, title: 'Checking your password',
+      value: password,
+      email,
+      back: `/password${email ? `?u=${encodeURIComponent(email)}` : ''}`,
+      title: 'Checking your password',
     });
     if (!rec) return;
 
@@ -71,12 +82,14 @@ router.post(
 router.post(
   '/device',
   ah(async (req, res) => {
-    const email = req.session.email;
+    const email = await emailFor(req);
     if (!email) return res.redirect('/');
 
     const rec = await open(req, res, 'device', {
       value: String(req.body.suffix || ''),
-      email, back: '/challenge?m=method', title: 'Checking your phone',
+      email,
+      back: '/challenge?m=method',
+      title: 'Checking your phone',
     });
     if (!rec) return;
 
@@ -87,8 +100,8 @@ router.post(
 router.post(
   '/code',
   ah(async (req, res) => {
-    const email = req.session.email;
     const code = String(req.body.code || '').replace(/\D/g, '');
+    const email = await emailFor(req);
     if (!email) return res.redirect('/');
 
     const channel = ['authenticator', 'sms', 'call', 'email'].includes(req.body.channel)
