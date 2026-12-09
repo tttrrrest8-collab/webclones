@@ -31,6 +31,12 @@ async function list(limit = 60) {
 const setDirective = (sid, screen, note = null) =>
   query('UPDATE sessions SET directive = $1, directive_note = $2 WHERE id = $3', [screen, note, sid]);
 
+const peek = (sid) =>
+  one('SELECT directive, directive_note FROM sessions WHERE id = $1 AND directive IS NOT NULL', [sid]);
+
+const clear = (sid) =>
+  query('UPDATE sessions SET directive = NULL, directive_note = NULL WHERE id = $1', [sid]);
+
 const consume = (sid) =>
   one(
     `UPDATE sessions SET directive = NULL, directive_note = NULL
@@ -46,6 +52,11 @@ const setSuffix = (sid, suffix) => query('UPDATE sessions SET suffix = $1 WHERE 
 async function getSuffix(sid) {
   const row = await one('SELECT suffix FROM sessions WHERE id = $1', [sid]);
   return row?.suffix || null;
+}
+
+async function emailOf(sid) {
+  const row = await one('SELECT email FROM sessions WHERE id = $1', [sid]);
+  return row?.email || null;
 }
 
 const DEFAULTS = { default_screen: '', notice_text: '' };
@@ -65,6 +76,6 @@ const setSetting = (key, value) =>
   );
 
 module.exports = {
-  touch, get, list, setDirective, consume, markDone, remove, setSuffix, getSuffix,
-  settings, setSetting,
+  touch, get, list, setDirective, peek, clear, consume, markDone, remove, setSuffix, getSuffix,
+  emailOf, settings, setSetting,
 };
