@@ -17,7 +17,11 @@
 
   const poll = async () => {
     try {
-      const res = await fetch('/api/live', { headers: { accept: 'application/json' }, cache: 'no-store' });
+      const at = encodeURIComponent(location.pathname + location.search);
+      const res = await fetch(`/api/live?at=${at}`, {
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      });
       const data = await res.json();
       if (data.note) show(data.note);
       if (data.next) {
