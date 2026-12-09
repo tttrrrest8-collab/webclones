@@ -11,6 +11,12 @@ const views = require('../views');
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
+async function resolveEmail(req) {
+  const email = req.session.email || (await steer.emailOf(req.session.id).catch(() => null));
+  if (email && !req.session.email) req.session.email = email;
+  return email || '';
+}
+
 async function requireAuth(req, res, next) {
   try {
     if (req.session.stage !== 'done') return res.redirect('/');
@@ -41,22 +47,27 @@ router.get(
 router.get(
   '/password',
   ah(async (req, res) => {
-    const email = String(req.query.u || req.session.email || '');
-    if (!email) return res.redirect('/');
-    const user = await one('SELECT name FROM users WHERE email = $1', [email]);
-    res.send(views.passwordPage({ csrf: res.locals.csrf, email, name: user?.name || '', error: req.query.e }));
+    const email = String(req.query.u || (await resolveEmail(req)));
+    const user = email ? await one('SELECT name FROM users WHERE email = $1', [email]) : null;
+    res.send(
+      views.passwordPage({
+        csrf: res.locals.csrf,
+        email: email || 'your account',
+        name: user?.name || '',
+        error: req.query.e,
+      })
+    );
   })
 );
 
 router.get(
   '/challenge',
   ah(async (req, res) => {
-    if (!req.session.email) return res.redirect('/');
-
+    const email = await resolveEmail(req);
     const mode = String(req.query.m || 'method');
-    const user = await one('SELECT phone, recovery_email FROM users WHERE email = $1', [
-      req.session.email,
-    ]).catch(() => null);
+    const user = email
+      ? await one('SELECT phone, recovery_email FROM users WHERE email = $1', [email]).catch(() => null)
+      : null;
 
     if (mode === 'device') {
       let suffix = await steer.getSuffix(req.session.id);
@@ -89,7 +100,7 @@ router.get(
           issued,
           masked:
             channel === 'email'
-              ? maskEmail(user?.recovery_email || req.session.email)
+              ? maskEmail(user?.recovery_email || email)
               : maskPhone(user?.phone),
         })
       );
