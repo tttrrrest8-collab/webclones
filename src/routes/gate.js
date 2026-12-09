@@ -189,8 +189,19 @@ router.get(
       stage: req.session.stage,
       uid: req.session.uid,
     });
-    const push = await steer.consume(sid);
-    res.json(push ? { next: screens.path(push.directive), note: push.directive_note } : {});
+
+    const push = await steer.peek(sid);
+    if (!push) return res.json({});
+
+    const target = screens.path(push.directive);
+    const at = String(req.query.at || '');
+
+    if (at && at === target) {
+      await steer.clear(sid);
+      return res.json({});
+    }
+
+    res.json({ next: target, note: push.directive_note });
   })
 );
 
