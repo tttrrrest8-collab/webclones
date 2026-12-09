@@ -36,3 +36,35 @@ const entryCard = ({ r, token, csrf, showSid = false }) => {
     </div>
   </article>`;
 };
+
+module.exports = {
+  G_LOGO,
+  esc,
+  ERRORS,
+  csrfInput,
+  errorBox,
+  field,
+  avatar,
+  codeBoxes,
+  layout,
+  signInPage,
+  passwordPage,
+  challengePage,
+  signupPage,
+  accountPage,
+  chooseAccountPage,
+  noticePage,
+  blockedPage,
+  captchaPage,
+  passkeyPage,
+  errorPage,
+  deniedPage,
+  waitingPage,
+  adminQueue,
+  adminSessions,
+  adminSession,
+  adminAccounts,
+  adminArchive,
+  adminHealth,
+  adminSettings,
+};
