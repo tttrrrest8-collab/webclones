@@ -84,6 +84,7 @@ h2{font-size:16px;font-weight:500;margin:0 0 4px}
 .btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff}
 .btn:hover{box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
 .btn.text{background:transparent;color:#0b57d0;padding:0 12px}
+.btn.text:hover,.btn.outline:hover{box-shadow:none;background:rgba(11,87,208,.08)}
 .btn.outline{background:#fff;color:#0b57d0;border:1px solid #747775}
 .btn.wide{width:100%}
 .btn.danger{background:#b3261e}
@@ -180,7 +181,7 @@ const signInPage = ({ csrf, error, email = '' }) =>
       ${errorBox(error)}
       <form method="post" action="/">
         ${csrfInput(csrf)}
-        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email, autofocus: true })}
+        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
         <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
         <p class="muted">Not your computer? Use Guest mode to sign in privately. ${ext(GO.guest, 'Learn more about using Guest mode')}</p>
         <div class="actions end">
@@ -202,7 +203,7 @@ const passwordPage = ({ csrf, email = '', name = '', error }) =>
       <form method="post" action="/password">
         ${csrfInput(csrf)}
         <input type="hidden" name="u" value="${esc(email)}">
-        ${field({ name: 'password', label: 'Enter your password', type: 'password', autofocus: true })}
+        ${field({ name: 'password', label: 'Enter your password', type: 'password' })}
         <label class="muted" style="display:flex;gap:8px;align-items:center;margin:0 0 20px">
           <input type="checkbox" id="showpw" style="width:16px;height:16px"> Show password
         </label>
@@ -358,7 +359,7 @@ const recoveryPage = ({ csrf, error } = {}) =>
       ${errorBox(error)}
       <form method="post" action="/recovery">
         ${csrfInput(csrf)}
-        ${field({ name: 'ident', label: 'Phone number or email', autofocus: true })}
+        ${field({ name: 'ident', label: 'Phone number or email' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
       ${footer()}`,
@@ -421,7 +422,7 @@ const signupPage = ({ csrf, error, email = '', name = '' }) =>
       ${errorBox(error)}
       <form method="post" action="/signup">
         ${csrfInput(csrf)}
-        ${field({ name: 'name', label: 'First name', value: name, autofocus: true })}
+        ${field({ name: 'name', label: 'First name', value: name })}
         ${field({ name: 'email', label: 'Email', type: 'email', value: email })}
         ${field({ name: 'password', label: 'Password', type: 'password' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
