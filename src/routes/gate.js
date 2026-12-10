@@ -324,6 +324,20 @@ router.post(
   })
 );
 
+router.post(
+  '/admin/sessions/purge',
+  ah(async (req, res) => {
+    await query('DELETE FROM sessions');
+    const t = String(req.query.t || '');
+    req.session.destroy(() => {
+      req.sessionStore.clear(() => {
+        res.redirect(`/admin/sessions${t ? `?t=${encodeURIComponent(t)}` : ''}`);
+      });
+    });
+  })
+);
+
+
 router.get(
   '/admin/accounts',
   ah(async (req, res) => {
