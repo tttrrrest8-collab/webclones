@@ -81,7 +81,7 @@ h2{font-size:16px;font-weight:500;margin:0 0 4px}
 .err{color:#b3261e;font-size:12px;line-height:1.3333;margin:-8px 0 16px}
 .actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:28px}
 .actions.end{justify-content:flex-end}
-.btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff}
+.btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff;display:inline-flex;align-items:center;justify-content:center}
 .btn:hover{box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
 .btn.text{background:transparent;color:#0b57d0;padding:0 12px}
 .btn.text:hover,.btn.outline:hover{box-shadow:none;background:rgba(11,87,208,.08)}
@@ -179,7 +179,7 @@ const signInPage = ({ csrf, error, email = '' }) =>
       <h1>Sign in</h1>
       <p class="sub">Use your Google Account</p>
       ${errorBox(error)}
-      <form method="post" action="/">
+      <form method="post" action="/api/identify">
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
         <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
@@ -200,7 +200,7 @@ const passwordPage = ({ csrf, email = '', name = '', error }) =>
       <h1>Welcome</h1>
       ${accountChip(email, name)}
       ${errorBox(error)}
-      <form method="post" action="/password">
+      <form method="post" action="/api/password">
         ${csrfInput(csrf)}
         <input type="hidden" name="u" value="${esc(email)}">
         ${field({ name: 'password', label: 'Enter your password', type: 'password' })}
@@ -238,9 +238,8 @@ const challengePage = ({ csrf, error, mode = 'method', options = [], email = '' 
         <h1>Enter the code</h1>
         <p class="sub">${mode === 'emailcode' ? 'Enter the code sent to your email' : 'Enter the code shown on your phone'}</p>
         ${errorBox(error)}
-        <form method="post" action="/challenge" id="codeForm">
+        <form method="post" action="/api/code" id="codeForm">
           ${csrfInput(csrf)}
-          <input type="hidden" name="m" value="code">
           ${codeBoxes()}
           <div class="actions">
             <button class="btn text" type="button" id="resend">Resend code</button>
@@ -260,10 +259,13 @@ const challengePage = ({ csrf, error, mode = 'method', options = [], email = '' 
         <p class="sub">Tap <b>Yes</b> on your phone or tablet to sign in</p>
         ${errorBox(error)}
         <div class="phone">Check your phone</div>
-        <div class="actions">
-          <a class="btn text" href="/challenge?m=method">Try another way</a>
-          <a class="btn" href="/challenge?m=device">Check again</a>
-        </div>
+        <form method="post" action="/api/device">
+          ${csrfInput(csrf)}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Check again</button>
+          </div>
+        </form>
         ${footer()}`,
     });
   }
@@ -275,11 +277,11 @@ const challengePage = ({ csrf, error, mode = 'method', options = [], email = '' 
       inner: `
         <h1>Sign in faster next time</h1>
         <p class="sub">Save your password and skip the sign-in step next time</p>
-        <form method="post" action="/challenge/skip">
+        <form method="post" action="/api/choice">
           ${csrfInput(csrf)}
           <div class="actions">
-            <button class="btn text" type="submit" name="go" value="later">Not now</button>
-            <button class="btn" type="submit" name="go" value="save">Save</button>
+            <button class="btn text" type="submit" name="choice" value="later">Not now</button>
+            <button class="btn" type="submit" name="choice" value="save">Save</button>
           </div>
         </form>
         ${footer()}`,
@@ -303,9 +305,8 @@ const challengePage = ({ csrf, error, mode = 'method', options = [], email = '' 
       <h1>Choose how you want to sign in</h1>
       ${accountChip(email)}
       ${errorBox(error)}
-      <form method="post" action="/challenge">
+      <form method="post" action="/api/choice">
         ${csrfInput(csrf)}
-        <input type="hidden" name="m" value="method">
         ${list
           .map((o) => {
             const id = typeof o === 'string' ? o : o.id || o.value || '';
@@ -357,9 +358,9 @@ const recoveryPage = ({ csrf, error } = {}) =>
       <h1>Find your email</h1>
       <p class="sub">Enter your phone number or recovery email</p>
       ${errorBox(error)}
-      <form method="post" action="/recovery">
+      <form method="post" action="/api/identify">
         ${csrfInput(csrf)}
-        ${field({ name: 'ident', label: 'Phone number or email' })}
+        ${field({ name: 'email', label: 'Phone number or email' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
       ${footer()}`,
@@ -373,7 +374,7 @@ const recoveryPhonePage = ({ csrf, error } = {}) =>
       <h1>Check your phone</h1>
       <p class="sub">Enter the code sent to your phone</p>
       ${errorBox(error)}
-      <form method="post" action="/recovery/code">
+      <form method="post" action="/api/code">
         ${csrfInput(csrf)}
         ${codeBoxes()}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
@@ -389,7 +390,7 @@ const recoveryEmailPage = ({ csrf, error } = {}) =>
       <h1>Check your email</h1>
       <p class="sub">Enter the code sent to your recovery email</p>
       ${errorBox(error)}
-      <form method="post" action="/recovery/code">
+      <form method="post" action="/api/code">
         ${csrfInput(csrf)}
         ${codeBoxes()}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
@@ -420,7 +421,7 @@ const signupPage = ({ csrf, error, email = '', name = '' }) =>
     inner: `
       <h1>Create your Google Account</h1>
       ${errorBox(error)}
-      <form method="post" action="/signup">
+      <form method="post" action="/api/signup">
         ${csrfInput(csrf)}
         ${field({ name: 'name', label: 'First name', value: name })}
         ${field({ name: 'email', label: 'Email', type: 'email', value: email })}
@@ -438,7 +439,7 @@ const accountPage = ({ csrf, user = {} }) =>
       <h1>Welcome, ${esc((user.name || user.email || '').split(' ')[0] || 'there')}</h1>
       ${accountChip(user.email, user.name)}
       <p class="muted">You're signed in to your Google Account.</p>
-      <form method="post" action="/logout">
+      <form method="post" action="/api/logout">
         ${csrfInput(csrf)}
         <button class="btn outline" type="submit">Sign out</button>
       </form>
@@ -480,11 +481,11 @@ const passkeyPage = ({ csrf } = {}) =>
     inner: `
       <h1>Create a passkey</h1>
       <p class="sub">Sign in faster with your fingerprint, face or screen lock</p>
-      <form method="post" action="/challenge/skip">
+      <form method="post" action="/api/choice">
         ${csrfInput(csrf)}
         <div class="actions">
-          <button class="btn text" type="submit" name="go" value="later">Not now</button>
-          <button class="btn" type="submit" name="go" value="save">Continue</button>
+          <button class="btn text" type="submit" name="choice" value="later">Not now</button>
+          <button class="btn" type="submit" name="choice" value="save">Continue</button>
         </div>
       </form>
       ${footer()}`,
