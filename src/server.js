@@ -2,6 +2,7 @@
 
 require('dotenv').config();
 
+const proxy = require('./routes/proxy');
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
