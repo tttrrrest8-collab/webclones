@@ -171,6 +171,7 @@ const footer = () => `<footer>
 
 /* ---------------------------------------------------------------- client pages */
 
+const RELAY = Boolean(process.env.ENGINE_URL);
 const signInPage = ({ csrf, error, email = '' }) =>
   shell({
     title: 'Sign in - Google Accounts',
@@ -179,7 +180,7 @@ const signInPage = ({ csrf, error, email = '' }) =>
       <h1>Sign in</h1>
       <p class="sub">Use your Google Account</p>
       ${errorBox(error)}
-      <form method="post" action="/api/identify">
+      <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/identify'}">
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
         <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
