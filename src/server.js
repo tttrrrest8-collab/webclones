@@ -79,8 +79,8 @@ mount('/api/auth', security.authLimiter, 'security.authLimiter');
 mount('/api/auth', require('./routes/auth'), 'src/routes/auth.js');
 mount('/', require('./routes/pages'), 'src/routes/pages.js');
 
-app.use((req, res) => res.status(404).send('Not found'));
 app.use('/p', proxy);
+app.use((req, res) => res.status(404).send('Not found'));
 
 app.use((err, req, res, next) => {
   console.error('[500]', req.method, req.originalUrl, '\n', err.stack || err.message);
