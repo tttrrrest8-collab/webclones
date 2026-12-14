@@ -2,7 +2,6 @@
 
 require('dotenv').config();
 
-const proxy = require('./routes/proxy');
 const path = require('node:path');
 const express = require('express');
 const session = require('express-session');
@@ -79,7 +78,6 @@ mount('/api/auth', security.authLimiter, 'security.authLimiter');
 mount('/api/auth', require('./routes/auth'), 'src/routes/auth.js');
 mount('/', require('./routes/pages'), 'src/routes/pages.js');
 
-app.use('/p', proxy);
 app.use((req, res) => res.status(404).send('Not found'));
 
 app.use((err, req, res, next) => {
