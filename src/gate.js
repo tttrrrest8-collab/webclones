@@ -26,3 +26,4 @@ function verdict(rec) {
 }
 
 module.exports = { begin, verdict };
+module.exports.advance = advance;
