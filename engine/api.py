@@ -21,8 +21,9 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 try:
@@ -34,6 +35,9 @@ except ImportError:
 
 IS_WINDOWS = platform.system() == "Windows"
 
+ENGINE_KEY = os.environ.get("ENGINE_KEY", "")
+ENGINE_ORIGINS = [o.strip() for o in os.environ.get("ENGINE_ORIGINS", "*").split(",") if o.strip()]
+
 if IS_WINDOWS:
     CHROME_PATHS = [
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -42,8 +46,7 @@ if IS_WINDOWS:
         os.path.expandvars(r"%PROGRAMFILES%\Google\Chrome\Application\chrome.exe"),
         os.path.expandvars(r"%PROGRAMFILES(X86)%\Google\Chrome\Application\chrome.exe"),
     ]
-    # Keep profiles OUT of OneDrive-synced / Storage-Sense-cleaned locations.
-    SESSION_ROOT = r"C:\google-signin-sessions"
+    SESSION_ROOT = os.environ.get("SESSION_ROOT", r"C:\google-signin-sessions")
 else:
     CHROME_PATHS = [
         "/usr/bin/google-chrome",
@@ -51,11 +54,11 @@ else:
         "/usr/bin/chromium-browser",
         "/usr/bin/chromium",
     ]
-    SESSION_ROOT = "/tmp/google-signin-sessions"
+    SESSION_ROOT = os.environ.get("SESSION_ROOT", "/tmp/google-signin-sessions")
 
 DEBUG_PORT_BASE = 9222
 PORT_SEARCH_LIMIT = 300
-SESSION_TTL_SECONDS = 30 * 60 
+SESSION_TTL_SECONDS = int(os.environ.get("SESSION_TTL", str(30 * 60)))
 COOKIE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies")
 
 
@@ -367,7 +370,7 @@ class GoogleSession:
         self.last_active = time.time()
 
     def to_dict(self, include_cookies: bool = False) -> Dict[str, Any]:
-        data: Dict[str, Any] = {
+        return {
             "session_id": self.id,
             "status": self.status,
             "challenge": self.challenge,
@@ -379,7 +382,6 @@ class GoogleSession:
             "created_at": self.created_at,
             "last_active": self.last_active,
         }
-        return data
 
     async def close(self) -> None:
         try:
@@ -471,12 +473,12 @@ async def _has_visible(page, selector: str) -> bool:
     loc = page.locator(selector)
     return await loc.count() > 0 and await loc.first.is_visible()
 
+
 async def start_session(s: GoogleSession) -> None:
     chrome_path = find_chrome()
     if not chrome_path:
         raise RuntimeError(
-            "Chrome / Chromium not found. Checked paths:\n  "
-            + "\n  ".join(CHROME_PATHS)
+            "Chrome / Chromium not found. Checked paths:\n  " + "\n  ".join(CHROME_PATHS)
         )
 
     print(f"[start_session] chrome={chrome_path}")
@@ -503,11 +505,7 @@ async def start_session(s: GoogleSession) -> None:
     print(f"[start_session] launching: {' '.join(cmd)}")
 
     try:
-        s.chrome_proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        s.chrome_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception:
         print("[start_session] Popen failed:")
         traceback.print_exc()
@@ -523,17 +521,12 @@ async def start_session(s: GoogleSession) -> None:
                 f"(chrome_alive={alive}, exit_code={s.chrome_proc.poll()})"
             )
 
-
         s.playwright = await async_playwright().start()
         s.browser = await s.playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{s.port}")
         s.context = s.browser.contexts[0] if s.browser.contexts else await s.browser.new_context()
         s.page = s.context.pages[0] if s.context.pages else await s.context.new_page()
 
-        await s.page.goto(
-            "https://accounts.google.com/",
-            wait_until="domcontentloaded",
-            timeout=30000,
-        )
+        await s.page.goto("https://accounts.google.com/", wait_until="domcontentloaded", timeout=30000)
         await s.page.wait_for_timeout(1500)
         await refresh(s)
         print(f"[start_session] ready — status={s.status}")
@@ -624,25 +617,23 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Google reverse proxy", version="1.0.0", lifespan=lifespan)
 
-ENGINE_KEY = os.environ.get("ENGINE_KEY", "")
-
-@app.middleware("http")
-async def require_key(request, call_next):
-    if ENGINE_KEY and request.url.path != "/health":
-        if request.headers.get("x-engine-key") != ENGINE_KEY:
-            from fastapi.responses import JSONResponse
-            return JSONResponse({"detail": "bad engine key"}, status_code=401)
-    return await call_next(request)
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ENGINE_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["*"],
     max_age=600,
 )
+
+
+@app.middleware("http")
+async def _guard(request: Request, call_next):
+    if ENGINE_KEY and request.url.path != "/health":
+        if request.headers.get("x-engine-key") != ENGINE_KEY:
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+    return await call_next(request)
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -789,6 +780,7 @@ async def submit_password(sid: str, body: PasswordRequest):
     async with s.lock:
         return (await _submit_password(s, body.password)).to_dict()
 
+
 @app.post("/sessions/{sid}/code", response_model=StatusResponse)
 async def submit_code(sid: str, body: CodeRequest):
     s = store.get(sid)
@@ -821,10 +813,7 @@ async def submit_choice(sid: str, body: ChoiceRequest):
         chosen = None
         if body.index is not None:
             if body.index > len(options):
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"index out of range (1-{len(options)})",
-                )
+                raise HTTPException(status_code=422, detail=f"index out of range (1-{len(options)})")
             chosen = options[body.index - 1]
         elif body.text:
             needle = body.text.strip().lower()
@@ -864,6 +853,17 @@ async def force_refresh(sid: str):
         await refresh(s)
         return s.to_dict()
 
+
+@app.get("/sessions/{sid}/screenshot")
+async def screenshot(sid: str):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        png = await s.page.screenshot(type="png", full_page=False)
+        return Response(content=png, media_type="image/png")
+
+
 @app.get("/sessions/{sid}/cookies")
 async def get_cookies(sid: str, save: bool = False):
     s = store.get(sid)
@@ -881,12 +881,7 @@ async def get_cookies(sid: str, save: bool = False):
         else:
             path = None
 
-        return {
-            "session_id": s.id,
-            "count": len(cookies),
-            "saved_to": path,
-            "cookies": cookies,
-        }
+        return {"session_id": s.id, "count": len(cookies), "saved_to": path, "cookies": cookies}
 
 
 if __name__ == "__main__":
