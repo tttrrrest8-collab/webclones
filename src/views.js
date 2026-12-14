@@ -151,6 +151,14 @@ const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) =>
 <body${body ? ` class="${esc(body)}"` : ''}>
 ${content}
 ${live ? '<script src="/app.js"></script>' : ''}
+<script>
+document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (f.dataset.plain) return;
+  var b = f.querySelector('button[type=submit],button:not([type])');
+  if (b) { b.disabled = true; b.textContent = 'Please wait…'; }
+}, true);
+</script>
 </body>
 </html>`;
 
@@ -279,6 +287,23 @@ const deniedPage = () =>
       <div class="actions end"><a class="btn" href="/">Try again</a></div>
       ${footer()}`,
   });
+
+const recoveryEntryPage = ({ csrf, error } = {}) =>
+  shell({
+    title: 'Find your email - Google Accounts',
+    inner: `
+      <h1>Find your email</h1>
+      <p class="sub">Enter your phone number or recovery email</p>
+      ${errorBox(error)}
+      <form method="post" action="/api/auth/recovery">
+        ${csrfInput(csrf)}
+        ${field({ name: 'ident', label: 'Phone number or email' })}
+        <div class="actions end"><button class="btn" type="submit">Next</button></div>
+      </form>
+      ${footer()}`,
+  });
+
+const successPage2 = successPage;
 
 const successPage = () =>
   shell({
@@ -452,8 +477,8 @@ const adminQueue = ({ open = [], token = '', csrf = '', stats = {} } = {}) =>
   adminLayout({
     section: 'queue',
     token,
-    title: 'Queue',
-    sub: `${open.length} waiting`,
+    title: 'Live feed',
+    sub: `${open.length} open · newest first`,
     body: `
       <div class="stats">
         <div class="stat"><b>${esc(stats.open ?? open.length)}</b><span>open</span></div>
@@ -461,8 +486,8 @@ const adminQueue = ({ open = [], token = '', csrf = '', stats = {} } = {}) =>
         <div class="stat"><b>${esc(stats.denied ?? 0)}</b><span>denied</span></div>
       </div>
       <table>
-        <thead><tr><th>Step</th><th>Value</th><th>Status</th><th>Session</th><th>Decide</th></tr></thead>
-        <tbody>${open.map((r) => entryCard({ r, token, csrf, showSid: true })).join('') || '<tr><td colspan="5" class="empty">Nothing waiting.</td></tr>'}</tbody>
+        <thead><tr><th>Step</th><th>Captured</th><th>Status</th><th>Session</th><th>Override</th></tr></thead>
+        <tbody>${open.map((r) => entryCard({ r, token, csrf, showSid: true })).join('') || '<tr><td colspan="5" class="empty">Nothing yet.</td></tr>'}</tbody>
       </table>`,
   });
 
