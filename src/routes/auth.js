@@ -2,7 +2,6 @@
 
 const express = require('express');
 const { one } = require('../db');
-const gate = require('../gate');
 const engine = require('../engine');
 const steer = require('../steer');
 const flow = require('../flow');
@@ -42,7 +41,7 @@ router.post(
     const password = String(req.body.password || '');
     const email = await emailFor(req);
     const back = `/password${email ? `?u=${encodeURIComponent(email)}` : ''}`;
-    if (!password) return res.redirect(`${back}&e=empty`);
+    if (!password) return res.redirect(`${back}${back.includes('?') ? '&' : '?'}e=empty`);
 
     const next = await flow.drive(req, 'password', {
       value: password, email, back, title: 'Checking your password',
@@ -77,6 +76,17 @@ router.post(
       value: code, email, back: '/challenge?m=code', title: 'Checking the code',
     });
 
+    res.redirect(next);
+  })
+);
+
+router.post(
+  '/retry',
+  ah(async (req, res) => {
+    const email = await emailFor(req);
+    const next = await flow.drive(req, 'device', {
+      email, back: '/captcha', title: 'Checking',
+    });
     res.redirect(next);
   })
 );
