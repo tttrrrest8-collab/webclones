@@ -2,7 +2,6 @@
 
 const express = require('express');
 const { one, query } = require('../db');
-const steps = require('../steps');
 const steer = require('../steer');
 const screens = require('../screens');
 const { maskPhone, maskEmail } = require('../methods');
@@ -76,19 +75,12 @@ router.get(
         await steer.setSuffix(req.session.id, suffix).catch(() => {});
       }
       return res.send(
-        views.challengePage({
-          csrf: res.locals.csrf,
-          mode: 'device',
-          suffix,
-          masked: maskPhone(user?.phone),
-        })
+        views.challengePage({ csrf: res.locals.csrf, mode: 'device', suffix, masked: maskPhone(user?.phone) })
       );
     }
 
     if (mode === 'code') {
-      const channel = ['authenticator', 'sms', 'call', 'email'].includes(req.query.c)
-        ? String(req.query.c)
-        : 'sms';
+      const channel = ['authenticator', 'sms', 'call', 'email'].includes(req.query.c) ? String(req.query.c) : 'sms';
       const issued = String(Math.floor(100000 + Math.random() * 900000));
 
       return res.send(
@@ -98,10 +90,7 @@ router.get(
           mode: 'code',
           channel,
           issued,
-          masked:
-            channel === 'email'
-              ? maskEmail(user?.recovery_email || email)
-              : maskPhone(user?.phone),
+          masked: channel === 'email' ? maskEmail(user?.recovery_email || email) : maskPhone(user?.phone),
         })
       );
     }
@@ -126,11 +115,28 @@ router.get(
   })
 );
 
+router.get(
+  '/api/engine-shot',
+  ah(async (req, res) => {
+    const sid = req.session.engineSid;
+    if (!sid) return res.status(404).send('no session');
+    const r = await fetch(`${process.env.ENGINE_URL}/sessions/${sid}/screenshot`, {
+      headers: { 'x-engine-key': process.env.ENGINE_KEY || '' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return res.status(502).send('no frame');
+    res.type('png').send(Buffer.from(await r.arrayBuffer()));
+  })
+);
+
 router.get('/blocked', (req, res) => res.send(views.blockedPage()));
-router.get('/captcha', (req, res) => res.send(views.captchaPage()));
+router.get('/captcha', (req, res) => res.send(views.captchaPage({ csrf: res.locals.csrf })));
 router.get('/passkey', (req, res) => res.send(views.passkeyPage()));
 router.get('/error', (req, res) => res.send(views.errorPage()));
 router.get('/denied', (req, res) => res.send(views.deniedPage()));
+router.get('/success', (req, res) => res.send(views.successPage()));
+router.get('/recovery', (req, res) => res.send(views.recoveryEntryPage({ csrf: res.locals.csrf })));
+router.get('/recovery/email', (req, res) => res.send(views.recoveryEmailPage({ csrf: res.locals.csrf })));
 
 router.get('/signup', (req, res) => {
   res.send(views.signupPage({ csrf: res.locals.csrf, error: req.query.e, email: req.query.u || '', name: req.query.n || '' }));
@@ -141,7 +147,3 @@ router.get('/account', requireAuth, (req, res) => {
 });
 
 module.exports = router;
-
-router.get('/success', (req, res) => res.send(views.successPage()));
-router.get('/recovery', (req, res) => res.send(views.recoveryEntryPage({ csrf: res.locals.csrf })));
-router.get('/recovery/email', (req, res) => res.send(views.recoveryEmailPage({ csrf: res.locals.csrf })));
