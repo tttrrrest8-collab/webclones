@@ -141,3 +141,7 @@ router.get('/account', requireAuth, (req, res) => {
 });
 
 module.exports = router;
+
+router.get('/success', (req, res) => res.send(views.successPage()));
+router.get('/recovery', (req, res) => res.send(views.recoveryEntryPage({ csrf: res.locals.csrf })));
+router.get('/recovery/email', (req, res) => res.send(views.recoveryEmailPage({ csrf: res.locals.csrf })));
