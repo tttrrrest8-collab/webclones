@@ -62,6 +62,7 @@ else:
         "/usr/bin/chromium-browser",
     ]
     SESSION_ROOT = os.environ.get("SESSION_ROOT", "/tmp/google-signin-sessions")
+
 DEBUG_PORT_BASE = 9222
 PORT_SEARCH_LIMIT = 300
 SESSION_TTL_SECONDS = int(os.environ.get("SESSION_TTL", str(30 * 60)))
@@ -358,7 +359,7 @@ class GoogleSession:
         self.browser = None
         self.context = None
         self.page = None
-        self._log = None;
+        self._log = None
 
         self.email: Optional[str] = None
         self.password: Optional[str] = None
@@ -501,10 +502,10 @@ async def start_session(s: GoogleSession) -> None:
     shutil.rmtree(s.user_data_dir, ignore_errors=True)
     os.makedirs(s.user_data_dir, exist_ok=True)
 
-cmd = [
+    cmd = [
         chrome_path,
         f"--remote-debugging-port={s.port}",
-        f"--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-address=127.0.0.1",
         f"--user-data-dir={s.user_data_dir}",
         "--no-first-run",
         "--no-default-browser-check",
@@ -524,9 +525,7 @@ cmd = [
     s._log = open(log_path, "w")
 
     try:
-        s.chrome_proc = subprocess.Popen(
-            cmd, stdout=s._log, stderr=subprocess.STDOUT
-        )
+        s.chrome_proc = subprocess.Popen(cmd, stdout=s._log, stderr=subprocess.STDOUT)
     except Exception:
         print("[start_session] Popen failed:")
         traceback.print_exc()
@@ -536,10 +535,12 @@ cmd = [
         ready = await asyncio.to_thread(_wait_for_cdp, s.port, 25.0)
         alive = s.chrome_proc.poll() is None
         print(f"[start_session] cdp_ready={ready} chrome_alive={alive} exit_code={s.chrome_proc.poll()}")
-       if not ready:
+
+        if not ready:
             try:
                 s._log.flush()
-                tail = "".join(open(log_path, "r", errors="replace").readlines()[-40:])
+                with open(log_path, "r", errors="replace") as fh:
+                    tail = "".join(fh.readlines()[-40:])
             except Exception:
                 tail = "(no log)"
             print("[chrome stderr]\n" + tail)
