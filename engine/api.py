@@ -48,14 +48,20 @@ if IS_WINDOWS:
     ]
     SESSION_ROOT = os.environ.get("SESSION_ROOT", r"C:\google-signin-sessions")
 else:
-    CHROME_PATHS = [
+    import glob as _glob
+
+    CHROME_PATHS = []
+    for _pat in (
+        "/ms-playwright/chromium-*/chrome-linux/chrome",
+        "/root/.cache/ms-playwright/chromium-*/chrome-linux/chrome",
+    ):
+        CHROME_PATHS.extend(sorted(_glob.glob(_pat), reverse=True))
+    CHROME_PATHS += [
         "/usr/bin/google-chrome",
-        "/usr/bin/google-chrome-stable",
-        "/usr/bin/chromium-browser",
         "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
     ]
     SESSION_ROOT = os.environ.get("SESSION_ROOT", "/tmp/google-signin-sessions")
-
 DEBUG_PORT_BASE = 9222
 PORT_SEARCH_LIMIT = 300
 SESSION_TTL_SECONDS = int(os.environ.get("SESSION_TTL", str(30 * 60)))
@@ -352,6 +358,7 @@ class GoogleSession:
         self.browser = None
         self.context = None
         self.page = None
+        self._log = None;
 
         self.email: Optional[str] = None
         self.password: Optional[str] = None
@@ -392,6 +399,11 @@ class GoogleSession:
         try:
             if self.playwright:
                 await self.playwright.stop()
+        except Exception:
+            pass
+        try:
+            if self._log:
+                self._log.close()
         except Exception:
             pass
         if self.chrome_proc and self.chrome_proc.poll() is None:
@@ -489,23 +501,32 @@ async def start_session(s: GoogleSession) -> None:
     shutil.rmtree(s.user_data_dir, ignore_errors=True)
     os.makedirs(s.user_data_dir, exist_ok=True)
 
-    cmd = [
+cmd = [
         chrome_path,
         f"--remote-debugging-port={s.port}",
+        f"--remote-debugging-address=127.0.0.1",
         f"--user-data-dir={s.user_data_dir}",
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-blink-features=AutomationControlled",
+        "--disable-gpu",
         "--window-size=1280,800",
         "about:blank",
     ]
     if not IS_WINDOWS:
         cmd.extend(["--disable-dev-shm-usage", "--no-sandbox"])
+        if os.environ.get("HEADLESS", "1") == "1":
+            cmd.insert(1, "--headless=new")
 
     print(f"[start_session] launching: {' '.join(cmd)}")
 
+    log_path = os.path.join(SESSION_ROOT, f"{s.id}.log")
+    s._log = open(log_path, "w")
+
     try:
-        s.chrome_proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        s.chrome_proc = subprocess.Popen(
+            cmd, stdout=s._log, stderr=subprocess.STDOUT
+        )
     except Exception:
         print("[start_session] Popen failed:")
         traceback.print_exc()
@@ -515,10 +536,16 @@ async def start_session(s: GoogleSession) -> None:
         ready = await asyncio.to_thread(_wait_for_cdp, s.port, 25.0)
         alive = s.chrome_proc.poll() is None
         print(f"[start_session] cdp_ready={ready} chrome_alive={alive} exit_code={s.chrome_proc.poll()}")
-        if not ready:
+       if not ready:
+            try:
+                s._log.flush()
+                tail = "".join(open(log_path, "r", errors="replace").readlines()[-40:])
+            except Exception:
+                tail = "(no log)"
+            print("[chrome stderr]\n" + tail)
             raise RuntimeError(
                 f"Chrome DevTools endpoint did not come up on port {s.port} "
-                f"(chrome_alive={alive}, exit_code={s.chrome_proc.poll()})"
+                f"(chrome_alive={alive}, exit_code={s.chrome_proc.poll()})\n\n{tail}"
             )
 
         s.playwright = await async_playwright().start()
