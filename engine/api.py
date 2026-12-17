@@ -539,9 +539,11 @@ async def start_session(s: GoogleSession) -> None:
         f"--user-data-dir={s.user_data_dir}",
         "--no-first-run",
         "--no-default-browser-check",
-        "--disable-blink-features=AutomationControlled",
+       "--disable-blink-features=AutomationControlled",
         "--disable-gpu",
         "--window-size=1280,800",
+        "--lang=en-US",
+        "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
         "about:blank",
     ]
     if not IS_WINDOWS:
@@ -584,9 +586,19 @@ async def start_session(s: GoogleSession) -> None:
         s.context = s.browser.contexts[0] if s.browser.contexts else await s.browser.new_context()
         s.page = s.context.pages[0] if s.context.pages else await s.context.new_page()
 
+await s.page.add_init_script(
+            "Object.defineProperty(navigator,'webdriver',{get:()=>undefined});"
+        )
         await s.page.goto("https://accounts.google.com/", wait_until="domcontentloaded", timeout=30000)
-        await s.page.wait_for_timeout(1500)
-        await refresh(s)
+        await s.page.wait_for_timeout(2000)
+
+        for attempt in range(3):
+            await refresh(s)
+            print(f"[start_session] attempt {attempt + 1} — status={s.status}")
+            if s.status not in ("captcha", "blocked", "unknown"):
+                break
+            await s.page.wait_for_timeout(2500)
+            await s.page.reload(wait_until="domcontentloaded")
         print(f"[start_session] ready — status={s.status}")
     except Exception:
         print("[start_session] failed with traceback:")
@@ -775,11 +787,9 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
         raise HTTPException(status_code=409, detail="Session has no page")
 
     if not await _has_visible(page, "#identifierId"):
-        raise HTTPException(
-            status_code=409,
-            detail=f"Not on the email step (current status: {s.status})",
-        )
-
+        await refresh(s)
+        return s
+        
     await page.evaluate(
         """(email) => {
             const el = document.querySelector('#identifierId');
@@ -809,11 +819,9 @@ async def _submit_password(s: GoogleSession, password: str) -> GoogleSession:
     if page is None:
         raise HTTPException(status_code=409, detail="Session has no page")
 
-    if not await _has_visible(page, 'input[name="Passwd"]'):
-        raise HTTPException(
-            status_code=409,
-            detail=f"Not on the password step (current status: {s.status})",
-        )
+if not await _has_visible(page, 'input[name="Passwd"]'):
+        await refresh(s)
+        return s
 
     await page.evaluate(
         """(pwd) => {
