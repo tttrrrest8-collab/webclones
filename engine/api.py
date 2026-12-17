@@ -539,7 +539,7 @@ async def start_session(s: GoogleSession) -> None:
         f"--user-data-dir={s.user_data_dir}",
         "--no-first-run",
         "--no-default-browser-check",
-       "--disable-blink-features=AutomationControlled",
+        "--disable-blink-features=AutomationControlled",
         "--disable-gpu",
         "--window-size=1280,800",
         "--lang=en-US",
@@ -586,7 +586,7 @@ async def start_session(s: GoogleSession) -> None:
         s.context = s.browser.contexts[0] if s.browser.contexts else await s.browser.new_context()
         s.page = s.context.pages[0] if s.context.pages else await s.context.new_page()
 
-await s.page.add_init_script(
+        await s.page.add_init_script(
             "Object.defineProperty(navigator,'webdriver',{get:()=>undefined});"
         )
         await s.page.goto("https://accounts.google.com/", wait_until="domcontentloaded", timeout=30000)
@@ -599,13 +599,13 @@ await s.page.add_init_script(
                 break
             await s.page.wait_for_timeout(2500)
             await s.page.reload(wait_until="domcontentloaded")
+
         print(f"[start_session] ready — status={s.status}")
     except Exception:
         print("[start_session] failed with traceback:")
         traceback.print_exc()
         await s.close()
         raise
-
 
 class CreateSessionRequest(BaseModel):
     email: Optional[str] = Field(default=None, description="Optional: submit immediately")
