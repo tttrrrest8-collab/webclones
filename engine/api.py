@@ -38,64 +38,7 @@ IS_WINDOWS = platform.system() == "Windows"
 ENGINE_KEY = os.environ.get("ENGINE_KEY", "")
 ENGINE_ORIGINS = [o.strip() for o in os.environ.get("ENGINE_ORIGINS", "*").split(",") if o.strip()]
 
-if IS_WINDOWS:
-    CHROME_PATHS = [
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%PROGRAMFILES%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%PROGRAMFILES(X86)%\Google\Chrome\Application\chrome.exe"),
-    ]
-    SESSION_ROOT = os.environ.get("SESSION_ROOT", r"C:\google-signin-sessions")
-else:
-    SESSION_ROOT = os.environ.get("SESSION_ROOT", "/tmp/google-signin-sessions")
-
-
-def _candidate_roots() -> List[str]:
-    roots = [
-        os.environ.get("PLAYWRIGHT_BROWSERS_PATH", ""),
-        "/ms-playwright",
-        "/root/.cache/ms-playwright",
-        os.path.expanduser("~/.cache/ms-playwright"),
-    ]
-    return [r for r in dict.fromkeys(roots) if r and os.path.isdir(r)]
-
-
-def _scan_for_chrome() -> List[str]:
-    found: List[str] = []
-    for root in _candidate_roots():
-        for dirpath, _dirnames, filenames in os.walk(root):
-            for name in ("chrome", "headless_shell", "chrome-headless-shell"):
-                if name in filenames:
-                    path = os.path.join(dirpath, name)
-                    if os.access(path, os.X_OK) and os.path.isfile(path):
-                        found.append(path)
-    return found
-
-_CHROME_CACHE: Optional[str] = None
-
-
-def find_chrome() -> Optional[str]:
-    global _CHROME_CACHE
-    if _CHROME_CACHE and os.path.isfile(_CHROME_CACHE):
-        return _CHROME_CACHE
-
-    for path in _scan_for_chrome():
-        _CHROME_CACHE = path
-        return path
-
-    for path in (
-        "/usr/bin/google-chrome",
-        "/usr/bin/google-chrome-stable",
-        "/usr/bin/chromium",
-        "/usr/bin/chromium-browser",
-    ):
-        if os.path.isfile(path):
-            _CHROME_CACHE = path
-            return path
-
-    return None
-
+if IS_WINDOWS: 
 
 def _port_in_use(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -510,7 +453,7 @@ async def _has_visible(page, selector: str) -> bool:
 
 async def start_session(s: GoogleSession) -> None:
     chrome_path = find_chrome()
-   if not chrome_path:
+    if not chrome_path:
         raise RuntimeError(
             "Chrome / Chromium not found. Scanned roots: "
             + ", ".join(_candidate_roots() or ["(none exist)"])
