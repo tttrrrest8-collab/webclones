@@ -38,14 +38,17 @@ function screenFor(req, result, fallbackEmail) {
     case 'wrong_password':
       return { next: `/password?u=${encodeURIComponent(email)}&e=bad` };
 
-    case 'blocked':
-      return { next: '/?e=blocked' };
+case 'blocked':
+      return { next: '/blocked' };
 
     case 'captcha':
-      return { next: '/?e=captcha' };
+      return { next: '/captcha' };
 
-    default:
-      return { next: '/challenge?m=unknown' };
+    case 'email_required':
+      return { next: '/' };
+
+default:
+      return { next: '/challenge?m=method' };
   }
 }
 
