@@ -808,6 +808,33 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
 
 
 @app.post("/sessions/{sid}/email", response_model=StatusResponse)
+async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
+    page = s.page
+    if page is None:
+        raise HTTPException(status_code=409, detail="Session has no page")
+
+    if not await _has_visible(page, "#identifierId"):
+        await refresh(s)
+        return s
+
+    await page.evaluate(
+        """(email) => {
+            const el = document.querySelector('#identifierId');
+            if (el) {
+                el.value = email;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }""",
+        email,
+    )
+    s.email = email
+    await page.click("#identifierNext")
+    await page.wait_for_timeout(2500)
+    await refresh(s)
+    return s
+
+
+@app.post("/sessions/{sid}/email", response_model=StatusResponse)
 async def submit_email(sid: str, body: EmailRequest):
     s = store.get(sid)
     async with s.lock:
@@ -819,11 +846,11 @@ async def _submit_password(s: GoogleSession, password: str) -> GoogleSession:
     if page is None:
         raise HTTPException(status_code=409, detail="Session has no page")
 
-if not await _has_visible(page, 'input[name="Passwd"]'):
+    if not await _has_visible(page, 'input[name="Passwd"]'):
         await refresh(s)
         return s
 
-await page.evaluate(
+    await page.evaluate(
         """(pwd) => {
             const el = document.querySelector('input[name="Passwd"]');
             if (el) {
@@ -833,12 +860,11 @@ await page.evaluate(
         }""",
         password,
     )
-s.password = password
-await page.click("#passwordNext")
-await page.wait_for_timeout(3500)
-await refresh(s)
-return s
-
+    s.password = password
+    await page.click("#passwordNext")
+    await page.wait_for_timeout(3500)
+    await refresh(s)
+    return s
 
 @app.post("/sessions/{sid}/password", response_model=StatusResponse)
 async def submit_password(sid: str, body: PasswordRequest):
