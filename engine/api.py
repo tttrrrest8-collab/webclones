@@ -823,7 +823,7 @@ if not await _has_visible(page, 'input[name="Passwd"]'):
         await refresh(s)
         return s
 
-    await page.evaluate(
+await page.evaluate(
         """(pwd) => {
             const el = document.querySelector('input[name="Passwd"]');
             if (el) {
