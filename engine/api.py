@@ -833,7 +833,7 @@ await page.evaluate(
         }""",
         password,
     )
-    s.password = password
+s.password = password
     await page.click("#passwordNext")
     await page.wait_for_timeout(3500)
     await refresh(s)
