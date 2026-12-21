@@ -163,6 +163,16 @@ async def click_any_skip(page) -> bool:
     return False
 
 
+async def get_device_number(page) -> Optional[str]:
+    try:
+        text = await page.inner_text("body")
+    except Exception:
+        return None
+
+    match = re.search(r"(?<!\d)(\d{2})(?!\d)", text)
+    return match.group(1) if match else None
+
+
 async def detect_challenge(page) -> str:
     try:
         await page.wait_for_load_state("domcontentloaded", timeout=8000)
@@ -376,6 +386,7 @@ class GoogleSession:
 
         self.email: Optional[str] = None
         self.password: Optional[str] = None
+        self.number: Optional[str] = None
 
         self.challenge: str = "NEW"
         self.status: str = "starting"
@@ -398,6 +409,7 @@ class GoogleSession:
             "email": self.email,
             "account_name": self.account_name,
             "options": self.options,
+            "number": self.number,
             "url": self.page.url if self.page else None,
             "error": self.error,
             "created_at": self.created_at,
@@ -487,6 +499,13 @@ async def refresh(s: GoogleSession) -> GoogleSession:
         s.options = []
 
     s.status = classify(s.challenge)
+
+    if s.status == "device_approval":
+        found = await get_device_number(s.page)
+        if found:
+            s.number = found
+    else:
+        s.number = None
 
     if s.status == "success" and not s.account_name:
         s.account_name = await get_account_name(s.page)
@@ -627,6 +646,7 @@ class StatusResponse(BaseModel):
     email: Optional[str] = None
     account_name: Optional[str] = None
     options: List[str] = []
+    number: Optional[str] = None
     url: Optional[str] = None
     error: Optional[str] = None
     created_at: float
@@ -940,6 +960,7 @@ async def page_text(sid: str):
             "title": await s.page.title(),
             "status": s.status,
             "challenge": s.challenge,
+            "number": s.number,
             "text": text,
         }
 
