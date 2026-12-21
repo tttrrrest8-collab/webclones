@@ -607,6 +607,7 @@ async def start_session(s: GoogleSession) -> None:
         await s.close()
         raise
 
+
 class CreateSessionRequest(BaseModel):
     email: Optional[str] = Field(default=None, description="Optional: submit immediately")
     password: Optional[str] = Field(default=None, description="Optional: submit immediately")
@@ -789,33 +790,6 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
     if not await _has_visible(page, "#identifierId"):
         await refresh(s)
         return s
-        
-    await page.evaluate(
-        """(email) => {
-            const el = document.querySelector('#identifierId');
-            if (el) {
-                el.value = email;
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-        }""",
-        email,
-    )
-    s.email = email
-    await page.click("#identifierNext")
-    await page.wait_for_timeout(2500)
-    await refresh(s)
-    return s
-
-
-@app.post("/sessions/{sid}/email", response_model=StatusResponse)
-async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
-    page = s.page
-    if page is None:
-        raise HTTPException(status_code=409, detail="Session has no page")
-
-    if not await _has_visible(page, "#identifierId"):
-        await refresh(s)
-        return s
 
     await page.evaluate(
         """(email) => {
@@ -865,6 +839,7 @@ async def _submit_password(s: GoogleSession, password: str) -> GoogleSession:
     await page.wait_for_timeout(3500)
     await refresh(s)
     return s
+
 
 @app.post("/sessions/{sid}/password", response_model=StatusResponse)
 async def submit_password(sid: str, body: PasswordRequest):
