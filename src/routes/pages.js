@@ -2,6 +2,8 @@
 
 const express = require('express');
 const { one, query } = require('../db');
+const engine = require('../engine');
+const steps = require('../steps');
 const steer = require('../steer');
 const screens = require('../screens');
 const { maskPhone, maskEmail } = require('../methods');
@@ -24,6 +26,39 @@ async function requireAuth(req, res, next) {
     req.user = user;
     next();
   } catch (err) { next(err); }
+}
+
+/* Google owns the number. Ask the engine, which re-reads the live page. */
+async function liveNumber(req) {
+  const sid = req.session.engineSid;
+  const base = (process.env.ENGINE_URL || '').replace(/\/$/, '');
+  if (!sid || !base) return null;
+
+  try {
+    const r = await fetch(`${base}/sessions/${sid}/number`, {
+      headers: { 'x-engine-key': process.env.ENGINE_KEY || '' },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j.number ? String(j.number) : null;
+  } catch (err) {
+    console.error('[device] live number failed:', err.message);
+    return null;
+  }
+}
+
+/* Same rule for the method list: read Google's own options. */
+async function liveOptions(req) {
+  const sid = req.session.engineSid;
+  if (!sid) return [];
+  try {
+    const s = await engine.status(sid);
+    return s.status === 'method_required' ? s.options || [] : [];
+  } catch (err) {
+    console.error('[method] live options failed:', err.message);
+    return [];
+  }
 }
 
 router.get(
@@ -69,10 +104,11 @@ router.get(
       : null;
 
     if (mode === 'device') {
-      let suffix = await steer.getSuffix(req.session.id);
-      if (!suffix) {
-        suffix = String(Math.floor(Math.random() * 90) + 10);
+      let suffix = await liveNumber(req);
+      if (suffix) {
         await steer.setSuffix(req.session.id, suffix).catch(() => {});
+      } else {
+        suffix = (await steer.getSuffix(req.session.id).catch(() => null)) || '';
       }
       return res.send(
         views.challengePage({ csrf: res.locals.csrf, mode: 'device', suffix, masked: maskPhone(user?.phone) })
@@ -95,7 +131,38 @@ router.get(
       );
     }
 
-    res.send(views.challengePage({ csrf: res.locals.csrf, mode: 'method' }));
+    if (req.query.pick) {
+      const step = await steps.submitChoice(req, { index: Number(req.query.pick) }).catch((err) => {
+        console.error('[method] pick failed:', err.message);
+        return null;
+      });
+      if (step?.next) return res.redirect(step.next);
+    }
+
+    const options = await liveOptions(req);
+    res.send(
+      views.challengePage({
+        csrf: res.locals.csrf,
+        error: req.query.e,
+        mode: 'method',
+        options,
+        denied: req.query.d,
+      })
+    );
+  })
+);
+
+router.get(
+  '/api/device-number',
+  ah(async (req, res) => {
+    res.set('cache-control', 'no-store');
+    let number = await liveNumber(req);
+    if (number) {
+      await steer.setSuffix(req.session.id, number).catch(() => {});
+    } else {
+      number = await steer.getSuffix(req.session.id).catch(() => null);
+    }
+    res.json({ number: number || null });
   })
 );
 
