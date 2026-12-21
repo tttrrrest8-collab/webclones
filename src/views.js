@@ -220,9 +220,10 @@ const ICONS = {
 const methodIcon = (id = '') => (/device/.test(id) ? ICONS.phone : ICONS.code);
 
 const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '', channel = 'sms', issued = '', denied = '' }) => {
-  if (mode === 'code') {
+if (mode === 'device') {
     return shell({
       title: 'Sign in - Google Accounts',
+      live: true,
       inner: `
         <h1>Enter the code</h1>
         <p class="sub">Enter the code sent to ${esc(masked || 'your phone')}</p>
