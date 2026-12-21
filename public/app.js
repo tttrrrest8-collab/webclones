@@ -116,3 +116,33 @@ if (waitRoot) {
 
   poll();
 }
+
+/* Device screen: keep following the number Google is actually showing. */
+const pushOut = document.getElementById('pushNumber');
+if (pushOut && !waitRoot) {
+  const suffixInput = document.querySelector('input[name="suffix"]');
+
+  const paint = (n) => {
+    const v = String(n || '').trim();
+    if (!v || pushOut.textContent.trim() === v) return;
+    pushOut.textContent = v;
+    if (suffixInput) suffixInput.value = v;
+    pushOut.classList.remove('reveal');
+    void pushOut.offsetWidth;
+    pushOut.classList.add('reveal');
+  };
+
+  const tick = async () => {
+    try {
+      const res = await fetch('/api/device-number', {
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      paint(data.number);
+    } catch {}
+    setTimeout(tick, 2500);
+  };
+
+  setTimeout(tick, 1200);
+}
