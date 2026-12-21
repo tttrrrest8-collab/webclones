@@ -184,68 +184,6 @@ async def detect_challenge(page) -> str:
     if any(x in url for x in ("myaccount.google.com", "mail.google.com")):
         return "SUCCESS — logged in"
 
-    if "passkeyenrollment" in url or "passkey" in url:
-        return "PASSKEY_ENROLLMENT"
-    if "homeaddress" in url:
-        return "HOME_ADDRESS"
-    if any(x in url for x in ("challenge/totp", "/totp")):
-        return "TOTP_2FA"
-    if any(x in url for x in ("challenge/ipp", "challenge/sk", "challenge/az")):
-        return "DEVICE_PROMPT"
-    if "challenge/selection" in url:
-        return "VERIFY_IDENTITY"
-
-    phone_signals = (
-        "check your phone",
-        "tap yes on the notification",
-        "tap yes on your phone",
-        "google sent a notification",
-        "a notification was sent",
-        "notification to your",
-        "open the gmail app",
-        "open the youtube app",
-        "approve the login",
-        "confirm on your phone",
-        "tap yes",
-        "then tap",
-        "on your phone to verify",
-        "tap the number",
-        "tecno", "samsung", "pixel", "iphone", "xiaomi", "redmi", "oneplus",
-    )
-    if any(x in content for x in phone_signals):
-        return "DEVICE_PROMPT"
-
-    if (await page.locator('input[name="totpPin"]').count() > 0
-            or await page.locator('input[type="tel"][name="idvPin"]').count() > 0
-            or "verification code" in content
-            or "enter the code" in content
-            or "authenticator app" in content
-            or "enter code" in content
-            or "security code" in content):
-        return "TOTP_2FA"
-
-    account_not_found_signals = (
-        "couldn't find your google account",
-        "couldn’t find your google account",
-        "couldn't find this account",
-        "couldn’t find this account",
-        "no account found",
-        "account doesn't exist",
-        "account doesn’t exist",
-    )
-    if any(x in content for x in account_not_found_signals):
-        return "ACCOUNT_NOT_FOUND"
-
-    if any(x in content for x in ("wrong password", "incorrect password", "password is incorrect")):
-        return "WRONG_PASSWORD"
-    if any(x in content for x in ("this browser or app may not be secure", "unusual activity")):
-        return "BLOCKED"
-    if await page.locator('iframe[src*="recaptcha"]').count() > 0 or "recaptcha" in content:
-        return "CAPTCHA"
-
-    if "choose how you want to sign in" in content:
-        return "VERIFY_IDENTITY"
-
     ident = page.locator("#identifierId")
     if await ident.count() > 0 and await ident.first.is_visible():
         return "EMAIL_REQUIRED"
@@ -253,6 +191,46 @@ async def detect_challenge(page) -> str:
     passwd = page.locator('input[name="Passwd"]')
     if await passwd.count() > 0 and await passwd.first.is_visible():
         return "STILL_ON_PASSWORD"
+
+    if await page.locator('input[name="totpPin"]').count() > 0:
+        return "TOTP_2FA"
+    if await page.locator('input[type="tel"][name="idvPin"]').count() > 0:
+        return "TOTP_2FA"
+
+    if "passkeyenrollment" in url or "passkey" in url:
+        return "PASSKEY_ENROLLMENT"
+    if "homeaddress" in url:
+        return "HOME_ADDRESS"
+    if any(x in url for x in ("challenge/ipp", "challenge/sk", "challenge/az")):
+        return "DEVICE_PROMPT"
+    if "challenge/selection" in url:
+        return "VERIFY_IDENTITY"
+
+    if any(x in content for x in (
+        "couldn't find your google account",
+        "couldn’t find your google account",
+        "couldn't find this account",
+        "couldn’t find this account",
+    )):
+        return "ACCOUNT_NOT_FOUND"
+
+    if any(x in content for x in ("wrong password", "incorrect password", "password is incorrect")):
+        return "WRONG_PASSWORD"
+
+    if any(x in content for x in ("this browser or app may not be secure", "unusual activity")):
+        return "BLOCKED"
+
+    if await page.locator('iframe[src*="recaptcha"]').count() > 0 or "recaptcha" in content:
+        return "CAPTCHA"
+
+    if "choose how you want to sign in" in content:
+        return "VERIFY_IDENTITY"
+
+    if any(x in content for x in ("check your phone", "tap yes on", "google sent a notification")):
+        return "DEVICE_PROMPT"
+
+    if "verification code" in content or "enter the code" in content:
+        return "TOTP_2FA"
 
     return f"UNKNOWN — {page.url}"
 
@@ -945,6 +923,25 @@ async def screenshot(sid: str):
             raise HTTPException(status_code=409, detail="Session has no page")
         png = await s.page.screenshot(type="png", full_page=False)
         return Response(content=png, media_type="image/png")
+
+
+@app.get("/sessions/{sid}/text")
+async def page_text(sid: str):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        try:
+            text = (await s.page.inner_text("body"))[:800]
+        except Exception:
+            text = "(no text)"
+        return {
+            "url": s.page.url,
+            "title": await s.page.title(),
+            "status": s.status,
+            "challenge": s.challenge,
+            "text": text,
+        }
 
 
 @app.get("/sessions/{sid}/cookies")
