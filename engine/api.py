@@ -38,6 +38,8 @@ IS_WINDOWS = platform.system() == "Windows"
 ENGINE_KEY = os.environ.get("ENGINE_KEY", "")
 ENGINE_ORIGINS = [o.strip() for o in os.environ.get("ENGINE_ORIGINS", "*").split(",") if o.strip()]
 
+SIGNIN_URL = "https://accounts.google.com/v3/signin/identifier?flowName=GlifWebSignIn"
+
 if IS_WINDOWS:
     CHROME_PATHS = [
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -81,7 +83,12 @@ def _scan_for_chrome() -> List[str]:
                     path = os.path.join(dirpath, name)
                     if os.access(path, os.X_OK) and os.path.isfile(path):
                         found.append(path)
-    return found
+
+    def rank(path: str) -> Tuple[int, int]:
+        shell = "headless_shell" in path or "chrome-headless-shell" in path
+        return (1 if shell else 0, -len(path))
+
+    return sorted(found, key=rank)
 
 
 _CHROME_CACHE: Optional[str] = None
@@ -589,16 +596,21 @@ async def start_session(s: GoogleSession) -> None:
         await s.page.add_init_script(
             "Object.defineProperty(navigator,'webdriver',{get:()=>undefined});"
         )
-        await s.page.goto("https://accounts.google.com/", wait_until="domcontentloaded", timeout=30000)
+        await s.page.goto(SIGNIN_URL, wait_until="domcontentloaded", timeout=30000)
         await s.page.wait_for_timeout(2000)
 
         for attempt in range(3):
             await refresh(s)
             print(f"[start_session] attempt {attempt + 1} — status={s.status}")
-            if s.status not in ("captcha", "blocked", "unknown"):
+            if s.status not in ("captcha", "blocked", "unknown", "device_approval"):
                 break
             await s.page.wait_for_timeout(2500)
             await s.page.reload(wait_until="domcontentloaded")
+
+        if s.status != "email_required":
+            await s.page.goto(SIGNIN_URL, wait_until="domcontentloaded", timeout=30000)
+            await s.page.wait_for_timeout(2000)
+            await refresh(s)
 
         print(f"[start_session] ready — status={s.status}")
     except Exception:
@@ -786,6 +798,10 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
     page = s.page
     if page is None:
         raise HTTPException(status_code=409, detail="Session has no page")
+
+    if not await _has_visible(page, "#identifierId"):
+        await page.goto(SIGNIN_URL, wait_until="domcontentloaded", timeout=30000)
+        await page.wait_for_timeout(2000)
 
     if not await _has_visible(page, "#identifierId"):
         await refresh(s)
