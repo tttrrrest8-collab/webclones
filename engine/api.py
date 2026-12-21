@@ -164,39 +164,50 @@ async def click_any_skip(page) -> bool:
 
 
 DEVICE_NUMBER_JS = r"""() => {
-  const out = { big: [], labels: [] };
+  const out = { big: [], labels: [], lines: [] };
   const visible = (el) => {
     const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return null;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return null;
     return { r: r, fs: parseFloat(cs.fontSize) || 0 };
   };
-  document.querySelectorAll('div,span,b,strong,em,p,h1,h2,h3').forEach((el) => {
-    if (el.children.length) return;
+  document.querySelectorAll('div,span,b,strong,em,p,h1,h2,h3,td,font').forEach((el) => {
     const t = (el.textContent || '').trim();
-    if (!/^\d{2}$/.test(t)) return;
+    if (!/^\d\s?\d$/.test(t)) return;
     const m = visible(el);
     if (!m) return;
-    out.big.push({ n: t, score: m.fs * 100 + (m.r.width * m.r.height) / 40 });
+    out.big.push({ n: t.replace(/\s+/g, ''), score: m.fs * 100 + (m.r.width * m.r.height) / 40 });
   });
-  document.querySelectorAll('[aria-label],[title]').forEach((el) => {
-    const a = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '');
-    const m = a.match(/tap\s+(\d{2})\b/i) || a.match(/\b(\d{2})\s+on\s+your\s+phone/i);
-    if (m) out.labels.push(m[1]);
+  document.querySelectorAll('[aria-label],[title],[alt]').forEach((el) => {
+    const a = [el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('alt')]
+      .filter(Boolean).join(' ');
+    const m = a.match(/tap\s*(\d)\s?(\d)\b/i) || a.match(/\b(\d)\s?(\d)\s+on\s+your\s+phone/i);
+    if (m) out.labels.push(m[1] + m[2]);
   });
+  const body = document.body ? document.body.innerText : '';
+  out.lines = body.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 250);
   out.big.sort((a, b) => b.score - a.score);
   return out;
 }"""
 
+PAIR = r"(?<!\d)(\d{2})(?!\d)"
+SPACED = r"(?<!\d)(\d)\s(\d)(?!\d)"
 
-async def get_device_number(page, tries: int = 6) -> Optional[str]:
-    """Return the number Google is actually showing on the phone prompt.
 
-    A bare two-digit search is not safe: the masked phone number above the
-    prompt ("+1 555-014-8216") also contains digit pairs, so it wins. Anchor
-    on the "Tap NN on your phone" wording, the aria-label, and the large
-    digit element instead.
+def _pairs(chunk: str) -> List[str]:
+    found = re.findall(PAIR, chunk)
+    found += [a + b for a, b in re.findall(SPACED, chunk)]
+    return found
+
+
+async def get_device_number(page, tries: int = 20) -> Optional[str]:
+    """Return the two-digit number Google is showing on the phone prompt.
+
+    The masked phone number above the prompt ("+1 555-014-8216") also holds
+    digit pairs, which is what a bare two-digit search keeps picking up. So the
+    number is taken only from places Google actually renders it: the "tap NN"
+    sentence, aria-label/alt text, or the largest on-screen digit element.
     """
     for _ in range(max(1, tries)):
         try:
@@ -204,17 +215,15 @@ async def get_device_number(page, tries: int = 6) -> Optional[str]:
         except Exception:
             data = {}
 
-        labels = [n for n in (data.get("labels") or []) if n]
-        big = [c.get("n") for c in (data.get("big") or []) if c.get("n")]
+        labels = [re.sub(r"\D", "", n) for n in (data.get("labels") or []) if n]
+        big = [re.sub(r"\D", "", c.get("n") or "") for c in (data.get("big") or [])]
+        big = [n for n in big if len(n) == 2]
+        lines = [ln for ln in (data.get("lines") or []) if ln]
 
-        try:
-            text = await page.inner_text("body")
-        except Exception:
-            text = ""
-
-        anchored = list(labels)
-        anchored += re.findall(r"tap\s+(\d{2})(?!\d)", text, re.I)
-        anchored += re.findall(r"(?<!\d)(\d{2})(?!\d)\s+on\s+your", text, re.I)
+        anchored: List[str] = list(labels)
+        for ln in lines:
+            if re.search(r"tap|phone|match|notification", ln, re.I):
+                anchored += _pairs(ln)
 
         for n in anchored:
             if n in big:
@@ -226,14 +235,30 @@ async def get_device_number(page, tries: int = 6) -> Optional[str]:
 
         await page.wait_for_timeout(700)
 
-    # last resort: any pair, with phone-like runs removed first
     try:
         text = await page.inner_text("body")
     except Exception:
         return None
     cleaned = re.sub(r"\+?\d[\d\s().\-]{7,}\d", " ", text)
-    m = re.search(r"(?<!\d)(\d{2})(?!\d)", cleaned)
-    return m.group(1) if m else None
+    pairs = _pairs(cleaned)
+    return pairs[0] if pairs else None
+
+
+async def number_candidates(page) -> Dict[str, Any]:
+    """Diagnostics: everything the scraper can see on the current page."""
+    try:
+        data = await page.evaluate(DEVICE_NUMBER_JS) or {}
+    except Exception as exc:
+        return {"error": str(exc), "url": page.url}
+
+    lines = [ln for ln in (data.get("lines") or []) if re.search(r"tap|phone|number", ln, re.I)]
+    return {
+        "url": page.url,
+        "labels": data.get("labels") or [],
+        "big": [c.get("n") for c in (data.get("big") or [])][:10],
+        "matching_lines": lines[:20],
+        "chosen": await get_device_number(page, tries=2),
+    }
 
 
 async def detect_challenge(page) -> str:
@@ -564,7 +589,7 @@ async def refresh(s: GoogleSession) -> GoogleSession:
     s.status = classify(s.challenge)
 
     if s.status == "device_approval":
-        found = await get_device_number(s.page)
+        found = await get_device_number(s.page, tries=8)
         if found:
             s.number = found
     else:
@@ -1004,10 +1029,19 @@ async def device_number(sid: str):
     async with s.lock:
         if s.page is None:
             raise HTTPException(status_code=409, detail="Session has no page")
-        found = await get_device_number(s.page)
+        found = await get_device_number(s.page, tries=6)
         if found:
             s.number = found
         return {"session_id": s.id, "number": s.number, "url": s.page.url}
+
+
+@app.get("/sessions/{sid}/debug/number")
+async def debug_number(sid: str):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        return await number_candidates(s.page)
 
 
 @app.get("/sessions/{sid}/screenshot")
