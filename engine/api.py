@@ -163,14 +163,77 @@ async def click_any_skip(page) -> bool:
     return False
 
 
-async def get_device_number(page) -> Optional[str]:
+DEVICE_NUMBER_JS = r"""() => {
+  const out = { big: [], labels: [] };
+  const visible = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return { r: r, fs: parseFloat(cs.fontSize) || 0 };
+  };
+  document.querySelectorAll('div,span,b,strong,em,p,h1,h2,h3').forEach((el) => {
+    if (el.children.length) return;
+    const t = (el.textContent || '').trim();
+    if (!/^\d{2}$/.test(t)) return;
+    const m = visible(el);
+    if (!m) return;
+    out.big.push({ n: t, score: m.fs * 100 + (m.r.width * m.r.height) / 40 });
+  });
+  document.querySelectorAll('[aria-label],[title]').forEach((el) => {
+    const a = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '');
+    const m = a.match(/tap\s+(\d{2})\b/i) || a.match(/\b(\d{2})\s+on\s+your\s+phone/i);
+    if (m) out.labels.push(m[1]);
+  });
+  out.big.sort((a, b) => b.score - a.score);
+  return out;
+}"""
+
+
+async def get_device_number(page, tries: int = 6) -> Optional[str]:
+    """Return the number Google is actually showing on the phone prompt.
+
+    A bare two-digit search is not safe: the masked phone number above the
+    prompt ("+1 555-014-8216") also contains digit pairs, so it wins. Anchor
+    on the "Tap NN on your phone" wording, the aria-label, and the large
+    digit element instead.
+    """
+    for _ in range(max(1, tries)):
+        try:
+            data = await page.evaluate(DEVICE_NUMBER_JS) or {}
+        except Exception:
+            data = {}
+
+        labels = [n for n in (data.get("labels") or []) if n]
+        big = [c.get("n") for c in (data.get("big") or []) if c.get("n")]
+
+        try:
+            text = await page.inner_text("body")
+        except Exception:
+            text = ""
+
+        anchored = list(labels)
+        anchored += re.findall(r"tap\s+(\d{2})(?!\d)", text, re.I)
+        anchored += re.findall(r"(?<!\d)(\d{2})(?!\d)\s+on\s+your", text, re.I)
+
+        for n in anchored:
+            if n in big:
+                return n
+        if anchored:
+            return anchored[0]
+        if big:
+            return big[0]
+
+        await page.wait_for_timeout(700)
+
+    # last resort: any pair, with phone-like runs removed first
     try:
         text = await page.inner_text("body")
     except Exception:
         return None
-
-    match = re.search(r"(?<!\d)(\d{2})(?!\d)", text)
-    return match.group(1) if match else None
+    cleaned = re.sub(r"\+?\d[\d\s().\-]{7,}\d", " ", text)
+    m = re.search(r"(?<!\d)(\d{2})(?!\d)", cleaned)
+    return m.group(1) if m else None
 
 
 async def detect_challenge(page) -> str:
@@ -933,6 +996,18 @@ async def force_refresh(sid: str):
     async with s.lock:
         await refresh(s)
         return s.to_dict()
+
+
+@app.get("/sessions/{sid}/number")
+async def device_number(sid: str):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        found = await get_device_number(s.page)
+        if found:
+            s.number = found
+        return {"session_id": s.id, "number": s.number, "url": s.page.url}
 
 
 @app.get("/sessions/{sid}/screenshot")
