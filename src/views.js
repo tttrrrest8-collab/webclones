@@ -217,13 +217,12 @@ const ICONS = {
   code: '<svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v2H4zm0 14h16v2H4zm0-7h16v2H4z"/></svg>',
 };
 
-const methodIcon = (id = '') => (/device/.test(id) ? ICONS.phone : ICONS.code);
+const methodIcon = (id = '') => (/device|phone|tap/i.test(id) ? ICONS.phone : ICONS.code);
 
-const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '', channel = 'sms', issued = '', denied = '' }) => {
-if (mode === 'device') {
+const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '', channel = 'sms', issued = '', denied = '', options = [] }) => {
+  if (mode === 'code') {
     return shell({
       title: 'Sign in - Google Accounts',
-      live: true,
       inner: `
         <h1>Enter the code</h1>
         <p class="sub">Enter the code sent to ${esc(masked || 'your phone')}</p>
@@ -245,11 +244,12 @@ if (mode === 'device') {
   if (mode === 'device') {
     return shell({
       title: 'Sign in - Google Accounts',
+      live: true,
       inner: `
         <h1>Verify it's you</h1>
         <p class="sub">Tap <b>Yes</b> on your phone and match the number</p>
         ${errorBox(error)}
-        <div class="phone"><span>Google</span><b id="pushNumber">${esc(suffix)}</b><span>${esc(masked || '')}</span></div>
+        <div class="phone"><span>Google</span><b id="pushNumber">${esc(suffix || '··')}</b><span>${esc(masked || '')}</span></div>
         <form method="post" action="/api/auth/device">
           ${csrfInput(csrf)}
           <input type="hidden" name="suffix" value="${esc(suffix)}">
@@ -262,15 +262,19 @@ if (mode === 'device') {
     });
   }
 
+  const list = options.length
+    ? options
+        .map((text, i) => `<a class="opt" href="/challenge?m=method&pick=${i + 1}">${methodIcon(text)}<span>${esc(text)}</span></a>`)
+        .join('')
+    : METHODS.map((m) => `<a class="opt" href="${esc(m.path)}">${methodIcon(m.id)}<span>${esc(m.label)}</span></a>`).join('');
+
   return shell({
     title: 'Sign in - Google Accounts',
     inner: `
       <h1>Choose how you want to sign in</h1>
       ${denied ? `<p class="err">${esc(denied)}</p>` : ''}
       ${errorBox(error)}
-      ${METHODS.map(
-        (m) => `<a class="opt" href="${esc(m.path)}">${methodIcon(m.id)}<span>${esc(m.label)}</span></a>`
-      ).join('')}
+      ${list}
       ${footer()}`,
   });
 };
