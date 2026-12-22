@@ -61,19 +61,27 @@ const codeBoxes = (len = 6) => {
 const devPanel = (lines = []) =>
   lines.length ? `<div class="dev">${lines.filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : '';
 
-/* Indeterminate linear progress, GM3 style: sits on the card's top edge. */
+/* GM3 indeterminate linear progress: track plus a bar that stretches and slides. */
 const progressBar = () =>
-  '<div class="gbar" id="gbar" hidden role="progressbar" aria-label="Loading"><i></i></div>';
+  '<div class="gbar" id="gbar" role="progressbar" aria-label="Loading"><span class="gbar-a"><span class="gbar-b"></span></span></div>';
+
+const scrim = () => '<div class="scrim" aria-hidden="true"></div>';
 
 const STYLE = `
 *,*:before,*:after{box-sizing:inherit}
 html{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#1f1f1f;
+body{margin:0;min-height:100vh;background:#fff;color:#1f1f1f;
 font-family:"Google Sans","Google Sans Text",Roboto,"Noto Sans Myanmar UI","Noto Sans Khmer",Arial,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
-.card{position:relative;overflow:hidden;width:100%;max-width:448px;margin:24px auto;padding:48px 40px 36px;border:1px solid #dadce0;border-radius:28px;background:#fff}
+.page{width:100%;max-width:1040px;margin:0 auto;padding:32px 24px}
+.card{position:relative;overflow:hidden;width:100%;margin:0 auto;padding:36px 48px;border:1px solid #dadce0;border-radius:28px;background:#fff}
+.card.narrow{max-width:448px;padding:48px 40px 36px}
 .glogo{display:block;margin:0 0 16px}
+.lead .glogo{margin:0 0 40px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:24px 64px;align-items:start}
 h1{font-size:24px;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spacing:0}
+.lead h1{font-size:44px;line-height:1.18;margin:0 0 16px}
 .sub{font-size:16px;line-height:1.5;margin:0 0 24px;color:#1f1f1f}
+.lead .sub{font-size:16px;line-height:1.5;margin:0;color:#444746}
 .muted{font-size:14px;line-height:1.4286;color:#444746;margin:0 0 20px}
 .field{position:relative;margin:0 0 12px}
 .field input{width:100%;height:56px;padding:0 15px;border:1px solid #747775;border-radius:4px;font-size:16px;font-family:inherit;color:#1f1f1f;background:#fff;outline:none}
@@ -93,7 +101,7 @@ h1{font-size:24px;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spac
 .btn:disabled{cursor:default;pointer-events:none}
 a{color:#0b57d0;text-decoration:none;font-weight:500}
 a:hover{text-decoration:underline}
-.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 8px}
+.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 44px}
 .chip{display:inline-flex;align-items:center;gap:8px;border:1px solid #747775;border-radius:16px;padding:2px 12px 2px 2px;font-size:14px;margin:0 0 20px}
 .avatar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#0b57d0;color:#fff;font-size:13px;font-weight:500}
 .opt{display:flex;align-items:center;gap:12px;border:1px solid #dadce0;border-radius:8px;padding:14px 16px;margin:0 0 10px;color:#1f1f1f;font-size:15px;background:#fff;width:100%;text-align:left;font-family:inherit;cursor:pointer}
@@ -104,7 +112,8 @@ a:hover{text-decoration:underline}
 .codebox:focus{border:2px solid #0b57d0}
 .captcha{display:flex;justify-content:space-between;align-items:center;border:1px solid #dadce0;border-radius:4px;padding:8px 12px;font-size:12px;color:#444746;margin:0 0 16px}
 .cap-links a{font-weight:400}
-footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#444746;margin-top:36px}
+footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#444746;margin-top:36px;padding:0 8px}
+.page footer{margin-top:20px}
 footer .fl{display:flex;gap:20px}
 footer a{font-weight:400;color:#444746}
 .sel{font-size:12px;color:#444746;border:0;background:transparent;font-family:inherit}
@@ -116,17 +125,70 @@ footer a{font-weight:400;color:#444746}
 .big svg{width:36px;height:36px}
 .phone{width:170px;height:300px;border:9px solid #1f1f1f;border-radius:24px;margin:0 auto 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12px;color:#444746;text-align:center;padding:10px}
 .phone b{font-size:22px;color:#1f1f1f;letter-spacing:.12em}
-.gbar{position:absolute;top:0;left:0;right:0;height:4px;overflow:hidden;pointer-events:none;z-index:3}
-.gbar[hidden]{display:none}
-.gbar i{position:absolute;top:0;bottom:0;left:0;width:100%;background:#0b57d0;border-radius:2px;transform-origin:left center;animation:gbar-sweep 1.9s cubic-bezier(.4,0,.2,1) infinite}
-@keyframes gbar-sweep{
-0%{transform:translateX(-40%) scaleX(.3)}
-40%{transform:translateX(25%) scaleX(.65)}
-70%{transform:translateX(70%) scaleX(.45)}
-100%{transform:translateX(118%) scaleX(.25)}
+
+.gbar{position:absolute;top:0;left:0;right:0;height:4px;overflow:hidden;background:#e8f0fe;z-index:4;display:none}
+.card.loading .gbar{display:block}
+.gbar-a{position:absolute;top:0;bottom:0;left:0;width:100%;transform-origin:left center;animation:gbar-translate 2s linear infinite}
+.gbar-b{position:absolute;top:0;bottom:0;left:0;width:100%;background:#1a73e8;border-radius:2px;transform-origin:left center;animation:gbar-scale 2s linear infinite}
+@keyframes gbar-translate{
+0%{transform:translateX(0)}
+20%{animation-timing-function:cubic-bezier(.5,0,.701732,.495819);transform:translateX(0)}
+59.15%{animation-timing-function:cubic-bezier(.302435,.381352,.55,.956352);transform:translateX(83.67%)}
+100%{transform:translateX(250.6%)}
 }
-@media(prefers-reduced-motion:reduce){.gbar i{animation-duration:2.4s}}
-@media(max-width:600px){body{display:block}.card{border:0;border-radius:0;margin:0;padding:24px;min-height:100vh}}
+@keyframes gbar-scale{
+0%{transform:scaleX(.08)}
+36.65%{animation-timing-function:cubic-bezier(.334731,.12482,.785844,1);transform:scaleX(.08)}
+69.15%{animation-timing-function:cubic-bezier(.334731,.12482,.785844,1);transform:scaleX(.661479)}
+100%{transform:scaleX(.08)}
+}
+.scrim{position:absolute;inset:0;background:rgba(255,255,255,.7);opacity:0;pointer-events:none;transition:opacity .2s linear;z-index:3}
+.card.loading .scrim{opacity:1;pointer-events:all}
+
+@media(max-width:900px){
+.page{padding:0}
+.split{grid-template-columns:1fr;gap:24px}
+.card{border:0;border-radius:0;padding:24px;min-height:100vh}
+.card.narrow{padding:24px}
+.lead .glogo{margin:0 0 24px}
+.lead h1{font-size:32px}
+footer{padding:0 24px 24px}
+}
+@media(prefers-reduced-motion:reduce){.gbar-a,.gbar-b{animation-duration:2.6s}}
+
+@media(prefers-color-scheme:dark){
+body{background:#131314;color:#e3e3e3}
+.card{background:#1f1f1f;border-color:#444746}
+.lead .sub,.muted{color:#c4c7c5}
+h1,.lead h1{color:#e3e3e3}
+a{color:#8ab4f8}
+.field input{background:#1f1f1f;color:#e3e3e3;border-color:#8e918f}
+.field label{background:#1f1f1f;color:#c4c7c5}
+.field input:focus{border-color:#a8c7fa}
+.field input:focus+label,.field input:not(:placeholder-shown)+label{color:#a8c7fa}
+.field input:not(:placeholder-shown):not(:focus)+label{color:#c4c7c5}
+.btn{background:#c2e7ff;color:#001d35}
+.btn.text{background:transparent;color:#c2e7ff}
+.btn.text:hover,.btn.outline:hover{background:rgba(168,199,250,.08)}
+.btn.outline{background:transparent;color:#c2e7ff;border-color:#8e918f}
+.btn.danger{background:#f2b8b5;color:#601410}
+.opt{background:#1f1f1f;border-color:#444746;color:#e3e3e3}
+.opt:hover{background:#2d2e30;border-color:#8e918f}
+.opt .ic{color:#c4c7c5}
+.chip{border-color:#8e918f}
+.avatar{background:#c2e7ff;color:#001d35}
+.codebox{background:#1f1f1f;color:#e3e3e3;border-color:#8e918f}
+.captcha{border-color:#444746;color:#c4c7c5}
+footer,footer a,.sel{color:#c4c7c5}
+.dev{background:#2d2e30;border-color:#444746;color:#c4c7c5}
+.big.ok{background:#0f5223;color:#6dd58c}
+.big.no{background:#5c1d18;color:#f2b8b5}
+.phone{border-color:#e3e3e3;color:#c4c7c5}
+.phone b{color:#e3e3e3}
+.scrim{background:rgba(0,0,0,.5)}
+.gbar{background:rgba(138,180,248,.24)}
+}
+
 .adm{font-family:Roboto,Arial,sans-serif;background:#f0f4f9;color:#1f1f1f;display:block;padding:0}
 .adm .bar{display:flex;flex-wrap:wrap;gap:4px;background:#fff;border-bottom:1px solid #dadce0;padding:10px 16px;align-items:center}
 .adm .bar a{font-size:13px;font-weight:500;color:#444746;padding:8px 12px;border-radius:8px}
@@ -160,6 +222,7 @@ const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) =>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
 <style>${STYLE}</style>
 </head>
@@ -170,8 +233,8 @@ ${live ? '<script src="/app.js"></script>' : ''}
 document.addEventListener('submit', function (e) {
   var f = e.target;
   if (f.dataset.plain) return;
-  var bar = document.getElementById('gbar');
-  if (bar) bar.hidden = false;
+  var card = document.getElementById('card');
+  if (card) card.classList.add('loading');
   var b = f.querySelector('button[type=submit],button:not([type])');
   if (b) b.disabled = true;
 }, true);
@@ -179,40 +242,62 @@ document.addEventListener('submit', function (e) {
 </body>
 </html>`;
 
-const shell = ({ title, inner, live }) =>
-  layout({ title, live, content: `<main class="card">${progressBar()}${G_LOGO}${inner}</main>` });
-
 const footer = () => `<footer>
   <select class="sel" aria-label="Language"><option>English (United States)</option></select>
   <span class="fl">${ext(GO.help, 'Help')}${ext(GO.privacy, 'Privacy')}${ext(GO.terms, 'Terms')}</span>
 </footer>`;
+
+const shell = ({ title, lead = '', body = '', live = false, narrow = false }) => {
+  if (narrow) {
+    return layout({
+      title,
+      live,
+      content: `<main class="card narrow" id="card">${progressBar()}${scrim()}${G_LOGO}${body}${footer()}</main>`,
+    });
+  }
+
+  return layout({
+    title,
+    live,
+    content: `<div class="page">
+      <main class="card" id="card">${progressBar()}${scrim()}
+        <div class="split">
+          <div class="lead">${G_LOGO}${lead}</div>
+          <div class="body">${body}</div>
+        </div>
+      </main>
+      ${footer()}
+    </div>`,
+  });
+};
 
 /* ---------------------------------------------------------------- client pages */
 
 const signInPage = ({ csrf, error, email = '' }) =>
   shell({
     title: 'Sign in - Google Accounts',
-    inner: `
+    lead: `
       <h1>Sign in</h1>
-      <p class="sub">Use your Google Account</p>
+      <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
+    body: `
       ${errorBox(error)}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
         <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
-        <p class="muted">Not your computer? Use Guest mode to sign in privately. ${ext(GO.guest, 'Learn more about using Guest mode')}</p>
+        <p class="muted">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
         <div class="actions end">
           <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
           <button class="btn" type="submit">Next</button>
         </div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
   shell({
+    narrow: true,
     title: 'Sign in - Google Accounts',
-    inner: `
+    body: `
       <h1>Welcome</h1>
       ${accountChip(email, name)}
       ${errorBox(error)}
@@ -225,8 +310,7 @@ const passwordPage = ({ csrf, email = '', name = '', error }) =>
         <div class="linkrow"><a href="${GO.forgotPassword}" target="_blank" rel="noopener">Forgot password?</a></div>
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
-      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};</script>
-      ${footer()}`,
+      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};</script>`,
   });
 
 const ICONS = {
@@ -239,8 +323,9 @@ const methodIcon = (id = '') => (/device|phone|tap/i.test(id) ? ICONS.phone : IC
 const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '', channel = 'sms', issued = '', denied = '', options = [] }) => {
   if (mode === 'code') {
     return shell({
+      narrow: true,
       title: 'Sign in - Google Accounts',
-      inner: `
+      body: `
         <h1>Enter the code</h1>
         <p class="sub">Enter the code sent to ${esc(masked || 'your phone')}</p>
         ${errorBox(error)}
@@ -253,16 +338,16 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
             <a class="btn text" href="/challenge?m=method">Try another way</a>
             <button class="btn" type="submit">Next</button>
           </div>
-        </form>
-        ${footer()}`,
+        </form>`,
     });
   }
 
   if (mode === 'device') {
     return shell({
-      title: 'Sign in - Google Accounts',
+      narrow: true,
       live: true,
-      inner: `
+      title: 'Sign in - Google Accounts',
+      body: `
         <h1>Verify it's you</h1>
         <p class="sub">Tap <b>Yes</b> on your phone and match the number</p>
         ${errorBox(error)}
@@ -274,8 +359,7 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
             <a class="btn text" href="/challenge?m=method">Try another way</a>
             <button class="btn" type="submit">Next</button>
           </div>
-        </form>
-        ${footer()}`,
+        </form>`,
     });
   }
 
@@ -286,34 +370,35 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
     : METHODS.map((m) => `<a class="opt" href="${esc(m.path)}">${methodIcon(m.id)}<span>${esc(m.label)}</span></a>`).join('');
 
   return shell({
+    narrow: true,
     title: 'Sign in - Google Accounts',
-    inner: `
+    body: `
       <h1>Choose how you want to sign in</h1>
       ${denied ? `<p class="err">${esc(denied)}</p>` : ''}
       ${errorBox(error)}
-      ${list}
-      ${footer()}`,
+      ${list}`,
   });
 };
 
 const deniedPage = () =>
   shell({
+    narrow: true,
     title: "Couldn't sign you in",
-    inner: `
+    body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zm0 5 7.5 12h-15zM11 9h2v6h-2zm0 7h2v2h-2z"/></svg></div>
         <h1>Couldn't sign you in</h1>
         <p class="sub">The operator denied this attempt.</p>
         <p class="muted">Try again to start a fresh sign-in.</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>
-      ${footer()}`,
+      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
 const recoveryEntryPage = ({ csrf, error } = {}) =>
   shell({
+    narrow: true,
     title: 'Find your email - Google Accounts',
-    inner: `
+    body: `
       <h1>Find your email</h1>
       <p class="sub">Enter your phone number or recovery email</p>
       ${errorBox(error)}
@@ -321,14 +406,14 @@ const recoveryEntryPage = ({ csrf, error } = {}) =>
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Phone number or email' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const recoveryEmailPage = ({ csrf, error } = {}) =>
   shell({
+    narrow: true,
     title: 'Check your email',
-    inner: `
+    body: `
       <h1>Check your email</h1>
       <p class="sub">Enter the code sent to your recovery email</p>
       ${errorBox(error)}
@@ -336,40 +421,40 @@ const recoveryEmailPage = ({ csrf, error } = {}) =>
         ${csrfInput(csrf)}
         ${codeBoxes()}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const successPage = () =>
   shell({
+    narrow: true,
     title: 'Success!',
-    inner: `
+    body: `
       <div class="center">
         <div class="big ok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></div>
         <h1>Success! You're signed in.</h1>
         <p class="sub">You can close this window or continue to your Google Account.</p>
       </div>
-      <div class="actions end"><a class="btn" href="https://myaccount.google.com/" target="_blank" rel="noopener">Continue</a></div>
-      ${footer()}`,
+      <div class="actions end"><a class="btn" href="https://myaccount.google.com/" target="_blank" rel="noopener">Continue</a></div>`,
   });
 
 const chooseAccountPage = ({ csrf, users = [] }) =>
   shell({
+    narrow: true,
     title: 'Choose an account',
-    inner: `
+    body: `
       <h1>Choose an account</h1>
       <p class="sub">to continue to Google</p>
       ${users
         .map((u) => `<a class="opt" href="/?u=${encodeURIComponent(u.email)}">${avatar(u.email, u.name)}<span>${esc(u.email)}</span></a>`)
         .join('') || '<p class="muted">No accounts saved.</p>'}
-      <div class="actions end"><a class="btn text" href="${GO.create}" target="_blank" rel="noopener">Use another account</a></div>
-      ${footer()}`,
+      <div class="actions end"><a class="btn text" href="${GO.create}" target="_blank" rel="noopener">Use another account</a></div>`,
   });
 
 const signupPage = ({ csrf, error, email = '', name = '' }) =>
   shell({
+    narrow: true,
     title: 'Create your Google Account',
-    inner: `
+    body: `
       <h1>Create your Google Account</h1>
       ${errorBox(error)}
       <form method="post" action="/api/auth/signup">
@@ -378,86 +463,88 @@ const signupPage = ({ csrf, error, email = '', name = '' }) =>
         ${field({ name: 'email', label: 'Email', type: 'email', value: email })}
         ${field({ name: 'password', label: 'Password', type: 'password' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const accountPage = ({ csrf, user = {} }) =>
   shell({
+    narrow: true,
     title: 'Google Account',
-    inner: `
+    body: `
       <h1>Welcome, ${esc((user.name || user.email || '').split(' ')[0] || 'there')}</h1>
       ${accountChip(user.email, user.name)}
       <p class="muted">You're signed in to your Google Account.</p>
       <form method="post" action="/api/auth/logout">
         ${csrfInput(csrf)}
         <button class="btn outline" type="submit">Sign out</button>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const noticePage = ({ text = '' }) =>
   shell({
+    narrow: true,
     title: 'Notice',
-    inner: `<h1>Notice</h1><p class="sub">${esc(text || 'No notice right now.')}</p><div class="actions end"><a class="btn" href="/">Continue</a></div>${footer()}`,
+    body: `<h1>Notice</h1><p class="sub">${esc(text || 'No notice right now.')}</p><div class="actions end"><a class="btn" href="/">Continue</a></div>`,
   });
 
 const blockedPage = () =>
   shell({
+    narrow: true,
     title: 'Blocked',
-    inner: `
+    body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 0 1-6.3-12.9l11.2 11.2A8 8 0 0 1 12 20zM6.3 4.9l11.2 11.2A8 8 0 0 1 6.3 4.9z"/></svg></div>
         <h1>Your browser is blocked</h1>
         <p class="sub">Ask the operator to unblock you, then try again.</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>${footer()}`,
+      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
 const captchaPage = ({ csrf } = {}) =>
   shell({
+    narrow: true,
     title: 'Verify',
-    inner: `
+    body: `
       <h1>Verify it's you</h1>
       <p class="sub">This is the real page inside the operator's browser.</p>
       <img src="/api/engine-shot" alt="verification" style="width:100%;border:1px solid #dadce0;border-radius:8px;margin:0 0 16px">
       <form method="post" action="/api/auth/retry">
         ${csrfInput(csrf)}
         <div class="actions end"><button class="btn" type="submit">Done, continue</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const passkeyPage = () =>
   shell({
+    narrow: true,
     title: 'Create a passkey',
-    inner: `
+    body: `
       <h1>Create a passkey</h1>
       <p class="sub">Sign in faster with your fingerprint, face or screen lock</p>
       <div class="actions">
         <a class="btn text" href="/challenge?m=method">Not now</a>
         <a class="btn" href="/account">Continue</a>
-      </div>
-      ${footer()}`,
+      </div>`,
   });
 
 const errorPage = ({ error } = {}) =>
   shell({
+    narrow: true,
     title: 'Error',
-    inner: `
+    body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zm0 5 7.5 12h-15zM11 9h2v6h-2zm0 7h2v2h-2z"/></svg></div>
         <h1>Something went wrong</h1>
         <p class="sub">${esc(ERRORS[error] || 'Please try again.')}</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>${footer()}`,
+      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
 const waitingPage = ({ id = '', back = '/', title = 'Checking with the operator', csrf = '', phone = false, denied = '', lines = [] }) =>
   layout({
     title,
     live: true,
-    content: `<main class="card" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
+    content: `<main class="card narrow" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
       ${progressBar()}
       ${G_LOGO}
       <h1>${esc(title)}</h1>
@@ -729,9 +816,10 @@ module.exports = new Proxy(api, {
     if (typeof key !== 'string' || key === 'then') return undefined;
     return (data = {}) =>
       shell({
+        narrow: true,
         title: key,
         csrf: data.csrf,
-        inner: `<h1>${esc(key.replace(/Page$/, ''))}</h1><p class="sub">This page has no template yet.</p><div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
+        body: `<h1>${esc(key.replace(/Page$/, ''))}</h1><p class="sub">This page has no template yet.</p><div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
       });
   },
 });
