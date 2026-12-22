@@ -70,38 +70,40 @@ const scrim = () => '<div class="scrim" aria-hidden="true"></div>';
 const STYLE = `
 *,*:before,*:after{box-sizing:inherit}
 html{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#fff;color:#1f1f1f;
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 0;background:#fff;color:#1f1f1f;
 font-family:"Google Sans","Google Sans Text",Roboto,"Noto Sans Myanmar UI","Noto Sans Khmer",Arial,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
-.page{width:100%;max-width:1040px;margin:0 auto;padding:32px 24px}
-.card{position:relative;overflow:hidden;width:100%;margin:0 auto;padding:36px 48px;border:1px solid #dadce0;border-radius:28px;background:#fff}
+.page{width:100%;max-width:1170px;margin:0 auto;padding:0 24px}
+.card{position:relative;overflow:hidden;width:100%;margin:0 auto;padding:48px 48px 40px;border:1px solid #dadce0;border-radius:28px;background:#fff}
 .card.narrow{max-width:448px;padding:48px 40px 36px}
 .glogo{display:block;margin:0 0 16px}
-.lead .glogo{margin:0 0 40px}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:24px 64px;align-items:start}
+.lead .glogo{margin:0 0 44px}
+.split{display:grid;grid-template-columns:1fr 1.1fr;gap:24px 40px;align-items:start}
 h1{font-size:24px;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spacing:0}
-.lead h1{font-size:44px;line-height:1.18;margin:0 0 16px}
+.lead h1{font-size:46px;line-height:1.17;margin:0 0 14px}
 .sub{font-size:16px;line-height:1.5;margin:0 0 24px;color:#1f1f1f}
-.lead .sub{font-size:16px;line-height:1.5;margin:0;color:#444746}
+.lead .sub{font-size:16px;line-height:1.5;margin:0;max-width:440px;color:#444746}
 .muted{font-size:14px;line-height:1.4286;color:#444746;margin:0 0 20px}
-.field{position:relative;margin:0 0 12px}
-.field input{width:100%;height:56px;padding:0 15px;border:1px solid #747775;border-radius:4px;font-size:16px;font-family:inherit;color:#1f1f1f;background:#fff;outline:none}
-.field label{position:absolute;left:8px;top:16px;z-index:1;padding:0 8px;background:#fff;color:#444746;font-size:16px;line-height:20px;pointer-events:none;transform-origin:left top;transition:transform .15s cubic-bezier(.4,0,.2,1),color .15s linear}
-.field input:focus{border:2px solid #0b57d0;padding:0 14px}
-.field input:focus+label,.field input:not(:placeholder-shown)+label{transform:translateY(-27px) scale(.75);color:#0b57d0}
+.guest{font-size:16px;line-height:1.5;color:#444746;margin:56px 0 40px}
+.guest a{display:inline-block;margin-top:2px}
+.field{position:relative;margin:0 0 4px}
+.field input{width:100%;height:64px;padding:0 19px;border:1px solid #747775;border-radius:4px;font-size:16px;font-family:inherit;color:#1f1f1f;background:#fff;outline:none}
+.field label{position:absolute;left:12px;top:20px;z-index:1;padding:0 8px;background:#fff;color:#444746;font-size:16px;line-height:20px;pointer-events:none;transform-origin:left top;transition:transform .15s cubic-bezier(.4,0,.2,1),color .15s linear}
+.field input:focus{border:2px solid #0b57d0;padding:0 18px}
+.field input:focus+label,.field input:not(:placeholder-shown)+label{transform:translateY(-31px) scale(.75);color:#0b57d0}
 .field input:not(:placeholder-shown):not(:focus)+label{color:#444746}
 .err{color:#b3261e;font-size:12px;line-height:1.3333;margin:-8px 0 16px}
 .actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:28px}
 .actions.end{justify-content:flex-end}
-.btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff;display:inline-flex;align-items:center;justify-content:center}
+.btn{height:46px;padding:0 28px;border-radius:23px;border:0;font-family:inherit;font-size:15px;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff;display:inline-flex;align-items:center;justify-content:center}
 .btn:hover{box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
-.btn.text{background:transparent;color:#0b57d0;padding:0 12px}
+.btn.text{background:transparent;color:#0b57d0;padding:0 16px}
 .btn.text:hover,.btn.outline:hover{box-shadow:none;background:rgba(11,87,208,.08)}
 .btn.outline{background:#fff;color:#0b57d0;border:1px solid #747775}
 .btn.danger{background:#b3261e}
 .btn:disabled{cursor:default;pointer-events:none}
 a{color:#0b57d0;text-decoration:none;font-weight:500}
 a:hover{text-decoration:underline}
-.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 44px}
+.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:10px 0 0}
 .chip{display:inline-flex;align-items:center;gap:8px;border:1px solid #747775;border-radius:16px;padding:2px 12px 2px 2px;font-size:14px;margin:0 0 20px}
 .avatar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#0b57d0;color:#fff;font-size:13px;font-weight:500}
 .opt{display:flex;align-items:center;gap:12px;border:1px solid #dadce0;border-radius:8px;padding:14px 16px;margin:0 0 10px;color:#1f1f1f;font-size:15px;background:#fff;width:100%;text-align:left;font-family:inherit;cursor:pointer}
@@ -112,11 +114,11 @@ a:hover{text-decoration:underline}
 .codebox:focus{border:2px solid #0b57d0}
 .captcha{display:flex;justify-content:space-between;align-items:center;border:1px solid #dadce0;border-radius:4px;padding:8px 12px;font-size:12px;color:#444746;margin:0 0 16px}
 .cap-links a{font-weight:400}
-footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#444746;margin-top:36px;padding:0 8px}
-.page footer{margin-top:20px}
+footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#444746;margin-top:18px}
+.card.narrow footer{margin-top:36px}
 footer .fl{display:flex;gap:20px}
 footer a{font-weight:400;color:#444746}
-.sel{font-size:12px;color:#444746;border:0;background:transparent;font-family:inherit}
+.sel{font-size:12px;color:#444746;border:0;background:transparent;font-family:inherit;padding:4px 0}
 .dev{margin-top:20px;padding:10px 12px;border-radius:8px;background:#f8fafd;border:1px solid #dadce0;font:12px/1.5 ui-monospace,Menlo,monospace;color:#444746;word-break:break-all}
 .center{text-align:center}
 .big{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 20px}
@@ -146,20 +148,22 @@ footer a{font-weight:400;color:#444746}
 .card.loading .scrim{opacity:1;pointer-events:all}
 
 @media(max-width:900px){
+body{display:block;padding:0}
 .page{padding:0}
 .split{grid-template-columns:1fr;gap:24px}
 .card{border:0;border-radius:0;padding:24px;min-height:100vh}
 .card.narrow{padding:24px}
 .lead .glogo{margin:0 0 24px}
 .lead h1{font-size:32px}
+.guest{margin:28px 0 24px}
 footer{padding:0 24px 24px}
 }
 @media(prefers-reduced-motion:reduce){.gbar-a,.gbar-b{animation-duration:2.6s}}
 
 @media(prefers-color-scheme:dark){
 body{background:#131314;color:#e3e3e3}
-.card{background:#1f1f1f;border-color:#444746}
-.lead .sub,.muted{color:#c4c7c5}
+.card{background:#1f1f1f;border-color:#2f3033}
+.lead .sub,.muted,.guest{color:#c4c7c5}
 h1,.lead h1{color:#e3e3e3}
 a{color:#8ab4f8}
 .field input{background:#1f1f1f;color:#e3e3e3;border-color:#8e918f}
@@ -285,7 +289,7 @@ const signInPage = ({ csrf, error, email = '' }) =>
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
         <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
-        <p class="muted">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
+        <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
         <div class="actions end">
           <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
           <button class="btn" type="submit">Next</button>
