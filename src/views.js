@@ -61,12 +61,16 @@ const codeBoxes = (len = 6) => {
 const devPanel = (lines = []) =>
   lines.length ? `<div class="dev">${lines.filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : '';
 
+/* Indeterminate linear progress, GM3 style: sits on the card's top edge. */
+const progressBar = () =>
+  '<div class="gbar" id="gbar" hidden role="progressbar" aria-label="Loading"><i></i></div>';
+
 const STYLE = `
 *,*:before,*:after{box-sizing:inherit}
 html{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#1f1f1f;
 font-family:"Google Sans","Google Sans Text",Roboto,"Noto Sans Myanmar UI","Noto Sans Khmer",Arial,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
-.card{width:100%;max-width:448px;margin:24px auto;padding:48px 40px 36px;border:1px solid #dadce0;border-radius:28px;background:#fff}
+.card{position:relative;overflow:hidden;width:100%;max-width:448px;margin:24px auto;padding:48px 40px 36px;border:1px solid #dadce0;border-radius:28px;background:#fff}
 .glogo{display:block;margin:0 0 16px}
 h1{font-size:24px;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spacing:0}
 .sub{font-size:16px;line-height:1.5;margin:0 0 24px;color:#1f1f1f}
@@ -86,6 +90,7 @@ h1{font-size:24px;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spac
 .btn.text:hover,.btn.outline:hover{box-shadow:none;background:rgba(11,87,208,.08)}
 .btn.outline{background:#fff;color:#0b57d0;border:1px solid #747775}
 .btn.danger{background:#b3261e}
+.btn:disabled{cursor:default;pointer-events:none}
 a{color:#0b57d0;text-decoration:none;font-weight:500}
 a:hover{text-decoration:underline}
 .linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 8px}
@@ -111,6 +116,16 @@ footer a{font-weight:400;color:#444746}
 .big svg{width:36px;height:36px}
 .phone{width:170px;height:300px;border:9px solid #1f1f1f;border-radius:24px;margin:0 auto 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12px;color:#444746;text-align:center;padding:10px}
 .phone b{font-size:22px;color:#1f1f1f;letter-spacing:.12em}
+.gbar{position:absolute;top:0;left:0;right:0;height:4px;overflow:hidden;pointer-events:none;z-index:3}
+.gbar[hidden]{display:none}
+.gbar i{position:absolute;top:0;bottom:0;left:0;width:100%;background:#0b57d0;border-radius:2px;transform-origin:left center;animation:gbar-sweep 1.9s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes gbar-sweep{
+0%{transform:translateX(-40%) scaleX(.3)}
+40%{transform:translateX(25%) scaleX(.65)}
+70%{transform:translateX(70%) scaleX(.45)}
+100%{transform:translateX(118%) scaleX(.25)}
+}
+@media(prefers-reduced-motion:reduce){.gbar i{animation-duration:2.4s}}
 @media(max-width:600px){body{display:block}.card{border:0;border-radius:0;margin:0;padding:24px;min-height:100vh}}
 .adm{font-family:Roboto,Arial,sans-serif;background:#f0f4f9;color:#1f1f1f;display:block;padding:0}
 .adm .bar{display:flex;flex-wrap:wrap;gap:4px;background:#fff;border-bottom:1px solid #dadce0;padding:10px 16px;align-items:center}
@@ -155,15 +170,17 @@ ${live ? '<script src="/app.js"></script>' : ''}
 document.addEventListener('submit', function (e) {
   var f = e.target;
   if (f.dataset.plain) return;
+  var bar = document.getElementById('gbar');
+  if (bar) bar.hidden = false;
   var b = f.querySelector('button[type=submit],button:not([type])');
-  if (b) { b.disabled = true; b.textContent = 'Please wait…'; }
+  if (b) b.disabled = true;
 }, true);
 </script>
 </body>
 </html>`;
 
 const shell = ({ title, inner, live }) =>
-  layout({ title, live, content: `<main class="card">${G_LOGO}${inner}</main>` });
+  layout({ title, live, content: `<main class="card">${progressBar()}${G_LOGO}${inner}</main>` });
 
 const footer = () => `<footer>
   <select class="sel" aria-label="Language"><option>English (United States)</option></select>
@@ -441,6 +458,7 @@ const waitingPage = ({ id = '', back = '/', title = 'Checking with the operator'
     title,
     live: true,
     content: `<main class="card" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
+      ${progressBar()}
       ${G_LOGO}
       <h1>${esc(title)}</h1>
       ${denied ? `<p class="err">${esc(denied)}</p>` : '<p class="sub">Hang on while the operator approves this step.</p>'}
