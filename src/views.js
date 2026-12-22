@@ -224,6 +224,24 @@ footer,footer a,.sel{color:#c4c7c5}
 .adm .stat{background:#fff;border:1px solid #dadce0;border-radius:12px;padding:12px 16px;min-width:110px}
 .adm .stat b{display:block;font-size:1.375rem}
 .adm .stat span{font-size:.6875rem;color:#444746}
+
+/* ---- accounts.google.com style entry layout ---- */
+body.signin{display:block;min-height:100vh}
+.entry{display:flex;flex-direction:column;min-height:100vh}
+.entry-logo{display:flex;justify-content:center;padding:24px 16px 0}
+.entry-logo .glogo{width:44px;height:44px}
+.entry-main{flex:1;display:flex;align-items:center;justify-content:center;padding:16px}
+.entry-card{max-width:448px;border:0;box-shadow:none;border-radius:28px;padding:40px 24px 24px}
+.entry-card h1{font-size:2rem;line-height:1.25;font-weight:400;padding:0;margin:0 0 12px}
+.entry-card .sub{margin:0 0 20px}
+.entry-card .guest{margin:16px 0 0}
+.entry-foot{padding:0 24px 24px}
+@media(min-width:600px){body.signin{background:#f0f4f9}}
+@media(max-width:839px){
+  .entry-main{padding:0;align-items:flex-start}
+  .entry-card,.card.entry-card{min-height:auto;border:0;border-radius:0;padding:24px}
+}
+.sel{padding:6px 12px;border:1px solid #dadce0;border-radius:4px;background:#fff}
 `;
 
 const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) => `<!doctype html>
