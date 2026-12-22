@@ -283,24 +283,34 @@ const shell = ({ title, lead = '', body = '', live = false, narrow = false }) =>
 /* ---------------------------------------------------------------- client pages */
 
 const signInPage = ({ csrf, error, email = '' }) =>
-  shell({
+  layout({
     title: 'Sign in - Google Accounts',
-    lead: `
-      <h1>Sign in</h1>
-      <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
-    body: `
-      ${errorBox(error)}
-      <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
-        ${csrfInput(csrf)}
-        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
-        <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
-        <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
-        <div class="actions end">
-          <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
-          <button class="btn" type="submit">Next</button>
+    body: 'signin',
+    content: `
+      <div class="entry">
+        <div class="entry-logo">${G_LOGO}</div>
+        <div class="entry-main">
+          <main class="card entry-card" id="card">
+            ${progressBar()}${scrim()}
+            <h1>Sign in</h1>
+            <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>
+            ${errorBox(error)}
+            <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
+              ${csrfInput(csrf)}
+              ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
+              <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
+              <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
+              <div class="actions">
+                <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
+                <button class="btn" type="submit">Next</button>
+              </div>
+            </form>
+          </main>
         </div>
-      </form>`,
+        <div class="entry-foot">${footer(false)}</div>
+      </div>`,
   });
+
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
   shell({
