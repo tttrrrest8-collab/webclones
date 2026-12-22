@@ -224,24 +224,6 @@ footer,footer a,.sel{color:#c4c7c5}
 .adm .stat{background:#fff;border:1px solid #dadce0;border-radius:12px;padding:12px 16px;min-width:110px}
 .adm .stat b{display:block;font-size:1.375rem}
 .adm .stat span{font-size:.6875rem;color:#444746}
-
-/* ---- accounts.google.com style entry layout ---- */
-body.signin{display:block;min-height:100vh}
-.entry{display:flex;flex-direction:column;min-height:100vh}
-.entry-logo{display:flex;justify-content:center;padding:24px 16px 0}
-.entry-logo .glogo{width:44px;height:44px}
-.entry-main{flex:1;display:flex;align-items:center;justify-content:center;padding:16px}
-.entry-card{max-width:448px;border:0;box-shadow:none;border-radius:28px;padding:40px 24px 24px}
-.entry-card h1{font-size:2rem;line-height:1.25;font-weight:400;padding:0;margin:0 0 12px}
-.entry-card .sub{margin:0 0 20px}
-.entry-card .guest{margin:16px 0 0}
-.entry-foot{padding:0 24px 24px}
-@media(min-width:600px){body.signin{background:#f0f4f9}}
-@media(max-width:839px){
-  .entry-main{padding:0;align-items:flex-start}
-  .entry-card,.card.entry-card{min-height:auto;border:0;border-radius:0;padding:24px}
-}
-.sel{padding:6px 12px;border:1px solid #dadce0;border-radius:4px;background:#fff}
 `;
 
 const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) => `<!doctype html>
@@ -301,34 +283,24 @@ const shell = ({ title, lead = '', body = '', live = false, narrow = false }) =>
 /* ---------------------------------------------------------------- client pages */
 
 const signInPage = ({ csrf, error, email = '' }) =>
-  layout({
+  shell({
     title: 'Sign in - Google Accounts',
-    body: 'signin',
-    content: `
-      <div class="entry">
-        <div class="entry-logo">${G_LOGO}</div>
-        <div class="entry-main">
-          <main class="card entry-card" id="card">
-            ${progressBar()}${scrim()}
-            <h1>Sign in</h1>
-            <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>
-            ${errorBox(error)}
-            <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
-              ${csrfInput(csrf)}
-              ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
-              <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
-              <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
-              <div class="actions">
-                <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
-                <button class="btn" type="submit">Next</button>
-              </div>
-            </form>
-          </main>
+    lead: `
+      <h1>Sign in</h1>
+      <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
+    body: `
+      ${errorBox(error)}
+      <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
+        ${csrfInput(csrf)}
+        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
+        <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
+        <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
+        <div class="actions end">
+          <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
+          <button class="btn" type="submit">Next</button>
         </div>
-        <div class="entry-foot">${footer(false)}</div>
-      </div>`,
+      </form>`,
   });
-
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
   shell({
