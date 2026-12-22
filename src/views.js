@@ -1,13 +1,18 @@
 'use strict';
 
 const { METHODS } = require('./methods');
+const { SCREENS } = require('./screens');
 
-const RELAY = process.env.PROXY_RELAY === '1';
+/* Set ENGINE_URL and the first Next press goes through the relay instead. */
+const RELAY = Boolean(process.env.ENGINE_URL);
 
 const G_LOGO = `<svg class="glogo" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
 
 const GO = {
   create: 'https://accounts.google.com/SignUp',
+  createPersonal: 'https://accounts.google.com/SignUp',
+  createChild: 'https://accounts.google.com/SignUp?rr=child',
+  createWork: 'https://workspace.google.com/signup',
   help: 'https://support.google.com/accounts?hl=en',
   privacy: 'https://policies.google.com/privacy?hl=en',
   terms: 'https://policies.google.com/terms?hl=en',
@@ -17,50 +22,66 @@ const GO = {
 };
 
 const ERRORS = {
-  empty: 'Enter an email or phone number',
-  password: 'Wrong password. Try again or click Forgot password to reset it.',
+  empty: 'Enter a value to continue.',
+  nouser: "Couldn't find your Google Account.",
+  bad: 'Wrong password. Try again or click Forgot password.',
   code: 'Wrong code. Try again.',
-  weak: 'Use 8 characters or more for your password',
-  taken: 'That email is already taken',
-  db: 'Something went wrong. Try again.',
-  nouser: "Couldn't find your Google Account",
-  expired: 'Your session expired. Try again.',
+  weak: 'Password must be at least 8 characters.',
+  taken: 'That email is already in use.',
+  denied: 'The operator denied that. Try again.',
+  gone: 'That request expired. Start over.',
+  blocked: 'Google blocked this browser. Try again.',
+  captcha: 'Google wants a captcha. Try again.',
+  db: 'Database hiccup. Try again.',
 };
 
-const esc = (v) =>
-  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const csrfInput = (csrf) => `<input type="hidden" name="_csrf" value="${esc(csrf || '')}">`;
-const errorBox = (key) => (key ? `<p class="err">${esc(ERRORS[key] || key)}</p>` : '');
+const csrfInput = (t) => (t ? `<input type="hidden" name="_csrf" value="${esc(t)}">` : '');
+const errorBox = (m) => (m ? `<p class="error is-visible"><span aria-hidden="true">!</span>${esc(m)}</p>` : '');
 const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
-const field = ({ name, label, type = 'text', value = '', autofocus = false }) => `
-  <div class="field">
-    <input id="f_${name}" name="${esc(name)}" type="${type}" value="${esc(value)}" placeholder=" " autocomplete="off" spellcheck="false"${autofocus ? ' autofocus' : ''}>
-    <label for="f_${name}">${esc(label)}</label>
+const field = ({ name, id = name, label, type = 'text', value = '', autocomplete = '', invalid = false, autofocus = false }) => `
+  <div class="field${invalid ? ' invalid' : ''}">
+    <input id="${esc(id)}" name="${esc(name)}" type="${esc(type)}" value="${esc(value)}"
+      placeholder=" " autocomplete="${esc(autocomplete)}"${autofocus ? ' autofocus' : ''}>
+    <label for="${esc(id)}">${esc(label)}</label>
   </div>`;
 
-const avatar = (email = '', name = '') => {
-  const ch = (name || email || '?').trim().charAt(0).toUpperCase() || '?';
-  return `<span class="avatar">${esc(ch)}</span>`;
+const avatar = (seed, name) => {
+  const hue = [...(seed || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  return `<span class="avatar" style="background:hsl(${hue} 48% 42%)">${esc((name || seed || '?')[0].toUpperCase())}</span>`;
 };
 
-const accountChip = (email, name = '') =>
-  email ? `<div class="chip">${avatar(email, name)}<span>${esc(email)}</span></div>` : '';
+const accountChip = (email, name) =>
+  `<div class="chip">${avatar(email, name)}<span>${esc(email)}</span><span class="caret"></span></div>`;
 
-const recaptcha = () => `<div class="captcha"><span>reCAPTCHA</span><span class="cap-links">${ext(GO.privacy, 'Privacy')} - ${ext(GO.terms, 'Terms')}</span></div>`;
+const recaptcha = () => `
+<div class="captcha-label">Confirm you're not a robot</div>
+<div class="captcha" id="captcha">
+  <div class="captcha-main">
+    <div class="captcha-box" id="captchaBox" role="checkbox" aria-checked="false" tabindex="0"></div>
+    <span class="captcha-text">I'm not a robot</span>
+  </div>
+  <div class="captcha-brand">
+    <div class="captcha-word">reCAPTCHA</div>
+    <div class="captcha-legal">${ext(GO.privacy, 'Privacy')} - ${ext(GO.terms, 'Terms')}</div>
+  </div>
+</div>`;
 
-const codeBoxes = (len = 6) => {
-  let out = '<div class="codeboxes">';
-  for (let i = 0; i < len; i += 1) {
-    out += `<input class="codebox" inputmode="numeric" maxlength="1" data-i="${i}" aria-label="Digit ${i + 1}">`;
-  }
-  return `${out}</div><input type="hidden" name="code" id="code" value="">`;
-};
+const codeBoxes = () => `
+<div class="codeboxes" id="codeboxes">
+  ${Array.from({ length: 6 }, (_, i) =>
+    `<input class="codebox" maxlength="1" inputmode="numeric" pattern="[0-9]"
+      aria-label="Digit ${i + 1}" autocomplete="${i === 0 ? 'one-time-code' : 'off'}">`).join('')}
+</div>`;
 
 const devPanel = (lines = []) =>
   lines.length ? `<div class="dev">${lines.filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : '';
 
+/* GM3 indeterminate linear progress: track plus a bar that stretches and slides. */
 const progressBar = () =>
   '<div class="gbar" id="gbar" role="progressbar" aria-label="Loading"><span class="gbar-a"><span class="gbar-b"></span></span></div>';
 
@@ -72,52 +93,68 @@ html{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 0;background:#fff;color:#1f1f1f;
 font-family:"Google Sans","Google Sans Text",Roboto,"Noto Sans Myanmar UI","Noto Sans Khmer",Arial,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
 .page{width:100%;max-width:1170px;margin:0 auto;padding:0 24px}
-.card{position:relative;overflow:hidden;width:100%;margin:0 auto;padding:36px 48px 40px;border:1px solid #dadce0;border-radius:28px;background:#fff}
-.card.narrow{max-width:448px;padding:48px 40px 36px}
-.glogo{display:block;margin:0 0 16px}
-.lead .glogo{margin:0 0 16px}
+.card{--c-ps:36px 48px 40px;--c-ps-t:36px 40px 40px;position:relative;overflow:hidden;width:100%;margin:0 auto;
+padding:var(--c-ps);border:1px solid #dadce0;border-radius:28px;background:#fff}
+.card.narrow{max-width:448px;padding:var(--c-ps-t)}
+.glogo{display:block}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:16px 48px;align-items:start}
-h1{font-size:1.5rem;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spacing:0}
-.lead h1{font-size:2rem;line-height:1.25;margin:24px 0 0;font-weight:400}
-.sub{font-size:1rem;line-height:1.5;margin:0 0 24px;color:#1f1f1f}
-.lead .sub{font-size:1rem;line-height:1.5;margin:16px 0 0;color:#444746}
+.lead{padding:0}
+.lead .glogo{margin:0 0 16px}
+.lead h1{font-size:2rem;font-weight:400;line-height:1.25;margin:24px 0 0;letter-spacing:0}
+.lead .sub{font-size:1rem;line-height:1.5;margin:16px 0 0;color:#1f1f1f}
+.body{padding-top:8px}
+h1{font-size:2rem;font-weight:400;line-height:1.25;margin:24px 0 0;letter-spacing:0}
+.card.narrow h1{margin-top:16px}
+.sub{font-size:1rem;line-height:1.5;margin:16px 0 24px;color:#1f1f1f}
 .muted{font-size:.875rem;line-height:1.4286;color:#444746;margin:0 0 20px}
-.guest{font-size:.875rem;line-height:1.4286;color:#444746;margin:40px 0 0}
-.guest a{display:inline-block;margin-top:2px}
-.field{position:relative;margin:0 0 4px}
+.guest{margin:40px 0 0}
+.field{position:relative;padding-top:24px;margin:0 0 8px}
 .field input{width:100%;height:56px;padding:0 15px;border:1px solid #747775;border-radius:4px;font-size:1rem;font-family:inherit;color:#1f1f1f;background:#fff;outline:none}
-.field label{position:absolute;left:8px;bottom:18px;z-index:1;padding:0 8px;background:#fff;color:#444746;font-size:1rem;line-height:24px;pointer-events:none;transform-origin:bottom left;transition:transform .15s cubic-bezier(.4,0,.2,1),color .15s linear}
 .field input:focus{border:2px solid #0b57d0;padding:0 14px}
+.field label{position:absolute;left:8px;bottom:18px;padding:0 8px;background:#fff;color:#444746;font-size:1rem;line-height:24px;
+pointer-events:none;transform-origin:left bottom;transition:transform .15s cubic-bezier(.4,0,.2,1),color .15s}
 .field input:focus+label,.field input:not(:placeholder-shown)+label{transform:translateY(-41px) scale(.75);color:#0b57d0}
 .field input:not(:placeholder-shown):not(:focus)+label{color:#444746}
-.err{color:#b3261e;font-size:.75rem;line-height:1.3333;margin:-8px 0 16px}
-.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:28px}
-.actions.end{justify-content:flex-end}
-.btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:.875rem;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff;display:inline-flex;align-items:center;justify-content:center}
-.btn:hover{box-shadow:0 1px 2px 0 rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
-.btn.text{background:transparent;color:#0b57d0;padding:0 12px}
-.btn.text:hover,.btn.outline:hover{box-shadow:none;background:rgba(11,87,208,.08)}
-.btn.outline{background:#fff;color:#0b57d0;border:1px solid #747775}
-.btn.danger{background:#b3261e}
-.btn:disabled{cursor:default;pointer-events:none;opacity:.65}
+.field.invalid input{border-color:#b3261e}
+.field.invalid label{color:#b3261e}
+.error{display:none;align-items:flex-start;gap:8px;margin:0 0 16px;color:#b3261e;font-size:.875rem;line-height:1.4286}
+.error.is-visible{display:flex}
+.error span{flex:none;width:16px;height:16px;border-radius:50%;background:#b3261e;color:#fff;font-size:11px;font-weight:500;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 8px}
 a{color:#0b57d0;text-decoration:none;font-weight:500}
 a:hover{text-decoration:underline}
-.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:10px 0 0}
-.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid #747775;border-radius:16px;padding:2px 12px 2px 2px;font-size:.875rem;margin:0 0 20px}
-.avatar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#0b57d0;color:#fff;font-size:.8125rem;font-weight:500}
-.opt{display:flex;align-items:center;gap:12px;border:1px solid #dadce0;border-radius:8px;padding:14px 16px;margin:0 0 10px;color:#1f1f1f;font-size:.9375rem;background:#fff;width:100%;text-align:left;font-family:inherit;cursor:pointer}
-.opt:hover{border-color:#747775;text-decoration:none;background:#f8fafd}
-.opt .ic{width:20px;height:20px;color:#444746;flex:none}
-.codeboxes{display:flex;gap:8px;margin:0 0 16px}
-.codebox{width:44px;height:56px;text-align:center;font-size:1.25rem;border:1px solid #747775;border-radius:4px;outline:none;font-family:inherit}
+.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:32px}
+.actions.end{justify-content:flex-end}
+.btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:.875rem;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff}
+.btn:hover{box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
+.btn:disabled{opacity:.65;cursor:default;box-shadow:none}
+.btn.text{background:transparent;color:#0b57d0;padding:0 12px}
+.btn.text:hover{background:rgba(11,87,208,.08);box-shadow:none}
+.btn.outline{background:#fff;color:#0b57d0;border:1px solid #747775}
+.btn.danger{background:#b3261e}
+.menu-wrap{position:relative}
+.menu{position:absolute;right:0;bottom:calc(100% + 8px);min-width:260px;padding:8px 0;background:#fff;border:1px solid #dadce0;
+border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.15);z-index:5}
+.menu[hidden]{display:none}
+.menu a{display:block;padding:12px 20px;font-weight:400;color:#1f1f1f;font-size:.875rem}
+.menu a:hover{background:#f1f3f4;text-decoration:none}
+.chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 4px;border:1px solid #dadce0;border-radius:16px;font-size:.875rem;margin:0 0 16px}
+.caret{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #444746}
+.avatar{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:500}
+.codeboxes{display:flex;gap:8px;margin:0 0 24px}
+.codebox{width:100%;height:56px;text-align:center;font-size:1.25rem;border:1px solid #747775;border-radius:4px;font-family:inherit;background:#fff;color:#1f1f1f;outline:none}
 .codebox:focus{border:2px solid #0b57d0}
-.captcha{display:flex;justify-content:space-between;align-items:center;border:1px solid #dadce0;border-radius:4px;padding:8px 12px;font-size:.75rem;color:#444746;margin:0 0 16px}
-.cap-links a{font-weight:400}
-footer{display:flex;justify-content:space-between;align-items:center;font-size:.75rem;color:#444746;margin-top:18px}
-.card.narrow footer{margin-top:36px}
-footer .fl{display:flex;gap:20px}
-footer a{font-weight:400;color:#444746}
-.sel{font-size:.75rem;color:#444746;border:0;background:transparent;font-family:inherit;padding:4px 0}
+.opt{display:flex;align-items:center;gap:16px;padding:16px;border:1px solid #dadce0;border-radius:12px;margin:0 0 8px;color:#1f1f1f;font-weight:400}
+.opt:hover{background:#f8fafd;border-color:#8e918f;text-decoration:none}
+.opt .ic{flex:none;width:20px;height:20px;color:#444746}
+.captcha-label{font-size:.875rem;color:#444746;margin:0 0 8px}
+.captcha{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border:1px solid #d3d3d3;border-radius:4px;background:#f9f9f9;margin:0 0 24px}
+.captcha-main{display:flex;align-items:center;gap:12px}
+.captcha-box{width:28px;height:28px;border:2px solid #c1c1c1;border-radius:2px;background:#fff;cursor:pointer}
+.captcha-box[data-state="done"]{border-color:#0f9d58;background:#0f9d58}
+.captcha-text{font-size:.875rem;color:#1f1f1f}
+.captcha-brand{text-align:center;font-size:.625rem;color:#9aa0a6}
+.captcha-word{font-size:.75rem;color:#5f6368}
 .dev{margin-top:20px;padding:10px 12px;border-radius:8px;background:#f8fafd;border:1px solid #dadce0;font:.75rem/1.5 ui-monospace,Menlo,monospace;color:#444746;word-break:break-all}
 .center{text-align:center}
 .big{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 20px}
@@ -146,29 +183,32 @@ footer a{font-weight:400;color:#444746}
 .scrim{position:absolute;inset:0;background:rgba(255,255,255,.7);opacity:0;pointer-events:none;transition:opacity .2s linear;z-index:3}
 .card.loading .scrim{opacity:1;pointer-events:all}
 
-@media(min-width:840px){
-.lead h1{font-size:2.25rem;line-height:1.2222}
+footer{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 8px;font-size:.75rem;color:#444746}
+.card.narrow footer{padding:32px 0 0}
+footer .fl{display:flex;gap:20px}
+footer .sel{border:0;background:transparent;font:inherit;color:#444746;padding:4px 0}
+footer a{color:#444746;font-weight:400}
+.region{margin-left:auto}
+
+@media(max-width:840px){
+.split{grid-template-columns:1fr;gap:0}
+.lead h1{font-size:2rem}
+.body{padding-top:24px}
 }
-@media(min-width:1600px){
-.lead h1{font-size:2.75rem;line-height:1.1818}
-}
-@media(max-width:839px){
+@media(max-width:600px){
 body{display:block;padding:0}
 .page{padding:0}
-.split{grid-template-columns:1fr;gap:24px}
-.card{border:0;border-radius:0;padding:24px;min-height:100vh}
-.card.narrow{padding:24px}
-.lead .glogo{margin:0 0 24px}
-.lead h1{font-size:2rem}
-.guest{margin:24px 0 0}
+.card,.card.narrow{border:0;border-radius:0;padding:24px;min-height:100vh;max-width:none}
+.lead h1{font-size:1.75rem}
 footer{padding:0 24px 24px}
+.actions{margin-top:24px}
 }
 @media(prefers-reduced-motion:reduce){.gbar-a,.gbar-b{animation-duration:2.6s}}
 
 @media(prefers-color-scheme:dark){
 body{background:#131314;color:#e3e3e3}
 .card{background:#1f1f1f;border-color:#2f3033}
-.lead .sub,.muted,.guest{color:#c4c7c5}
+.lead .sub,.sub,.muted{color:#c4c7c5}
 h1,.lead h1{color:#e3e3e3}
 a{color:#8ab4f8}
 .field input{background:#1f1f1f;color:#e3e3e3;border-color:#8e918f}
@@ -187,43 +227,51 @@ a{color:#8ab4f8}
 .chip{border-color:#8e918f}
 .avatar{background:#c2e7ff;color:#001d35}
 .codebox{background:#1f1f1f;color:#e3e3e3;border-color:#8e918f}
-.captcha{border-color:#444746;color:#c4c7c5}
-footer,footer a,.sel{color:#c4c7c5}
-.dev{background:#2d2e30;border-color:#444746;color:#c4c7c5}
-.big.ok{background:#0f5223;color:#6dd58c}
-.big.no{background:#5c1d18;color:#f2b8b5}
+.menu{background:#2d2e30;border-color:#444746}
+.menu a{color:#e3e3e3}
+.menu a:hover{background:#3c3f41}
+.captcha{background:#1f1f1f;border-color:#444746}
+.captcha-box{background:#1f1f1f;border-color:#8e918f}
+.captcha-text{color:#e3e3e3}
+.scrim{background:rgba(19,19,20,.7)}
+.gbar{background:#2d2e30}
+.dev{background:#1f1f1f;border-color:#444746;color:#c4c7c5}
 .phone{border-color:#e3e3e3;color:#c4c7c5}
 .phone b{color:#e3e3e3}
-.scrim{background:rgba(0,0,0,.5)}
-.gbar{background:rgba(138,180,248,.24)}
+footer{color:#c4c7c5}
+footer a{color:#c4c7c5}
+footer .sel{color:#c4c7c5}
 }
 
-.adm{font-family:Roboto,Arial,sans-serif;background:#f0f4f9;color:#1f1f1f;display:block;padding:0}
-.adm .bar{display:flex;flex-wrap:wrap;gap:4px;background:#fff;border-bottom:1px solid #dadce0;padding:10px 16px;align-items:center}
-.adm .bar a{font-size:.8125rem;font-weight:500;color:#444746;padding:8px 12px;border-radius:8px}
-.adm .bar a.on{background:#d3e3fd;color:#0842a0}
-.adm .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 60px}
+/* ---------------------------------------------------------------- admin */
+body.adm{display:block;padding:0;background:#f8fafd}
+.adm .bar{display:flex;gap:4px;padding:8px 24px;background:#fff;border-bottom:1px solid #dadce0;flex-wrap:wrap}
+.adm .bar a{padding:8px 12px;border-radius:8px;font-size:.8125rem;font-weight:500;color:#444746}
+.adm .bar a.on{background:#e8f0fe;color:#0b57d0}
+.adm .wrap{max-width:1080px;margin:0 auto;padding:24px}
 .adm h1{font-size:1.375rem;font-weight:500;margin:0 0 4px}
 .adm .sub{font-size:.8125rem;color:#444746;margin:0 0 20px}
 .adm table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dadce0;border-radius:12px;overflow:hidden;font-size:.8125rem}
-.adm th{text-align:left;font-size:.6875rem;letter-spacing:.06em;text-transform:uppercase;color:#444746;padding:10px 12px;border-bottom:1px solid #dadce0;background:#f8fafd}
-.adm td{padding:10px 12px;border-bottom:1px solid #eef0f2;vertical-align:top}
-.adm .row{display:flex;gap:8px;flex-wrap:wrap}
-.adm .pill{display:inline-block;font-size:.6875rem;padding:2px 8px;border-radius:99px;background:#eef0f2;color:#444746}
+.adm th,.adm td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef0f2;vertical-align:top}
+.adm th{font-size:.6875rem;text-transform:uppercase;letter-spacing:.06em;color:#444746;background:#f8fafd}
+.adm .row{display:flex;gap:6px;flex-wrap:wrap}
+.adm form.inline{display:flex;gap:6px;margin:0}
+.adm .pill{padding:2px 8px;border-radius:999px;font-size:.6875rem;font-weight:500;background:#f1f3f4;color:#444746}
 .adm .pill.wait{background:#fef7e0;color:#8a6d00}
 .adm .pill.ok{background:#e6f4ea;color:#137333}
 .adm .pill.no{background:#fce8e6;color:#b3261e}
 .adm .btn{height:32px;padding:0 14px;font-size:.75rem;border-radius:8px}
+.adm .btn.text{padding:0 8px}
 .adm .card2{background:#fff;border:1px solid #dadce0;border-radius:12px;padding:16px;margin:0 0 16px}
-.adm input,.adm select,.adm textarea{height:36px;border:1px solid #747775;border-radius:8px;padding:0 10px;font:.8125rem inherit;background:#fff;width:100%}
+.adm input,.adm select,.adm textarea{height:36px;border:1px solid #747775;border-radius:8px;padding:0 10px;font:13px inherit;background:#fff;width:100%}
 .adm textarea{height:auto;padding:8px 10px}
-.adm label{display:block;font-size:.6875rem;color:#444746;margin:0 0 4px}
+.adm label{display:block;font-size:11px;color:#444746;margin:0 0 4px}
 .adm .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
-.adm .empty{color:#444746;font-size:.8125rem}
+.adm .empty{color:#444746;font-size:13px}
 .adm .stats{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 16px}
 .adm .stat{background:#fff;border:1px solid #dadce0;border-radius:12px;padding:12px 16px;min-width:110px}
-.adm .stat b{display:block;font-size:1.375rem}
-.adm .stat span{font-size:.6875rem;color:#444746}
+.adm .stat b{display:block;font-size:22px}
+.adm .stat span{font-size:11px;color:#444746}
 `;
 
 const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) => `<!doctype html>
@@ -254,6 +302,7 @@ document.addEventListener('submit', function (e) {
 const footer = () => `<footer>
   <select class="sel" aria-label="Language"><option>English (United States)</option></select>
   <span class="fl">${ext(GO.help, 'Help')}${ext(GO.privacy, 'Privacy')}${ext(GO.terms, 'Terms')}</span>
+  <span class="region">GH</span>
 </footer>`;
 
 const shell = ({ title, lead = '', body = '', live = false, narrow = false }) => {
@@ -289,37 +338,60 @@ const signInPage = ({ csrf, error, email = '' }) =>
       <h1>Sign in</h1>
       <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
     body: `
-      ${errorBox(error)}
+      ${errorBox(ERRORS[error] || '')}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
-        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
+        ${field({ name: 'identifier', id: 'identifierId', label: 'Email or phone', type: 'email', value: email, autocomplete: 'username', autofocus: true, invalid: Boolean(error) })}
         <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
-        <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
+        ${field({ name: 'ca', id: 'ca', label: 'Type the text you hear or see', autocomplete: 'off' })}
+        <p class="muted guest">Not your computer? Use Guest mode to sign in privately.<br>
+          ${ext(GO.guest, 'Learn more about using Guest mode')}</p>
         <div class="actions end">
-          <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
-          <button class="btn" type="submit">Next</button>
+          <div class="menu-wrap">
+            <button class="btn text" type="button" id="createBtn" aria-haspopup="menu" aria-expanded="false">Create account</button>
+            <div class="menu" id="createMenu" role="menu" hidden>
+              <a role="menuitem" href="${GO.createPersonal}" target="_blank" rel="noopener">For my personal use</a>
+              <a role="menuitem" href="${GO.createChild}" target="_blank" rel="noopener">For my child</a>
+              <a role="menuitem" href="${GO.createWork}" target="_blank" rel="noopener">For work or my business</a>
+            </div>
+          </div>
+          <button class="btn" type="submit" id="identifierNext">Next</button>
         </div>
-      </form>`,
+      </form>
+      <script>
+      (function () {
+        var b = document.getElementById('createBtn');
+        var m = document.getElementById('createMenu');
+        if (!b || !m) return;
+        b.addEventListener('click', function (e) {
+          e.stopPropagation();
+          m.hidden = !m.hidden;
+          b.setAttribute('aria-expanded', String(!m.hidden));
+        });
+        document.addEventListener('click', function () { m.hidden = true; });
+      })();
+      </script>`,
   });
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
   shell({
-    narrow: true,
     title: 'Sign in - Google Accounts',
-    body: `
+    lead: `
       <h1>Welcome</h1>
       ${accountChip(email, name)}
-      ${errorBox(error)}
+      <p class="sub">Enter your password to continue.</p>`,
+    body: `
+      ${errorBox(ERRORS[error] || '')}
       <form method="post" action="/api/auth/password">
         ${csrfInput(csrf)}
-        ${field({ name: 'password', label: 'Enter your password', type: 'password' })}
+        ${field({ name: 'password', label: 'Enter your password', type: 'password', autocomplete: 'current-password', autofocus: true, invalid: Boolean(error) })}
         <label class="muted" style="display:flex;gap:8px;align-items:center;margin:0 0 20px">
           <input type="checkbox" id="showpw" style="width:16px;height:16px"> Show password
         </label>
         <div class="linkrow"><a href="${GO.forgotPassword}" target="_blank" rel="noopener">Forgot password?</a></div>
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
-      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};</script>`,
+      <script>document.getElementById('showpw').onchange=function(){document.getElementById('password').type=this.checked?'text':'password';};</script>`,
   });
 
 const ICONS = {
@@ -337,7 +409,7 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
       body: `
         <h1>Enter the code</h1>
         <p class="sub">Enter the code sent to ${esc(masked || 'your phone')}</p>
-        ${errorBox(error)}
+        ${errorBox(ERRORS[error] || '')}
         <form method="post" action="/api/auth/code" id="codeForm">
           ${csrfInput(csrf)}
           <input type="hidden" name="channel" value="${esc(channel)}">
@@ -359,7 +431,7 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
       body: `
         <h1>Verify it's you</h1>
         <p class="sub">Tap <b>Yes</b> on your phone and match the number</p>
-        ${errorBox(error)}
+        ${errorBox(ERRORS[error] || '')}
         <div class="phone"><span>Google</span><b id="pushNumber">${esc(suffix || '··')}</b><span>${esc(masked || '')}</span></div>
         <form method="post" action="/api/auth/device">
           ${csrfInput(csrf)}
@@ -383,8 +455,8 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
     title: 'Sign in - Google Accounts',
     body: `
       <h1>Choose how you want to sign in</h1>
-      ${denied ? `<p class="err">${esc(denied)}</p>` : ''}
-      ${errorBox(error)}
+      ${denied ? `<p class="error is-visible"><span aria-hidden="true">!</span>${esc(denied)}</p>` : ''}
+      ${errorBox(ERRORS[error] || '')}
       ${list}`,
   });
 };
@@ -410,7 +482,7 @@ const recoveryEntryPage = ({ csrf, error } = {}) =>
     body: `
       <h1>Find your email</h1>
       <p class="sub">Enter your phone number or recovery email</p>
-      ${errorBox(error)}
+      ${errorBox(ERRORS[error] || '')}
       <form method="post" action="/api/auth/identify">
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Phone number or email' })}
@@ -425,7 +497,7 @@ const recoveryEmailPage = ({ csrf, error } = {}) =>
     body: `
       <h1>Check your email</h1>
       <p class="sub">Enter the code sent to your recovery email</p>
-      ${errorBox(error)}
+      ${errorBox(ERRORS[error] || '')}
       <form method="post" action="/api/auth/code">
         ${csrfInput(csrf)}
         ${codeBoxes()}
@@ -465,102 +537,109 @@ const signupPage = ({ csrf, error, email = '', name = '' }) =>
     title: 'Create your Google Account',
     body: `
       <h1>Create your Google Account</h1>
-      ${errorBox(error)}
+      ${errorBox(ERRORS[error] || '')}
       <form method="post" action="/api/auth/signup">
         ${csrfInput(csrf)}
-        ${field({ name: 'name', label: 'First name', value: name })}
-        ${field({ name: 'email', label: 'Email', type: 'email', value: email })}
-        ${field({ name: 'password', label: 'Password', type: 'password' })}
-        <div class="actions end"><button class="btn" type="submit">Next</button></div>
+        ${field({ name: 'name', label: 'Full name', value: name, autocomplete: 'name', autofocus: true })}
+        ${field({ name: 'email', label: 'Email', type: 'email', value: email, autocomplete: 'username' })}
+        ${field({ name: 'password', label: 'Password', type: 'password', autocomplete: 'new-password' })}
+        <div class="actions">
+          <a class="btn text" href="/">Sign in instead</a>
+          <button class="btn" type="submit">Create</button>
+        </div>
       </form>`,
   });
 
-const accountPage = ({ csrf, user = {} }) =>
+const accountPage = ({ csrf, user }) =>
   shell({
     narrow: true,
-    title: 'Google Account',
+    title: 'My Account',
     body: `
-      <h1>Welcome, ${esc((user.name || user.email || '').split(' ')[0] || 'there')}</h1>
-      ${accountChip(user.email, user.name)}
-      <p class="muted">You're signed in to your Google Account.</p>
-      <form method="post" action="/api/auth/logout">
+      <div class="center">${avatar(user.email, user.name)}</div>
+      <h1 class="center">Signed in</h1>
+      <p class="sub center">${esc(user.email)}</p>
+      <form method="post" action="/api/auth/logout" class="center">
         ${csrfInput(csrf)}
         <button class="btn outline" type="submit">Sign out</button>
       </form>`,
   });
 
-const noticePage = ({ text = '' }) =>
+const noticePage = ({ text, back = '/' }) =>
   shell({
     narrow: true,
     title: 'Notice',
-    body: `<h1>Notice</h1><p class="sub">${esc(text || 'No notice right now.')}</p><div class="actions end"><a class="btn" href="/">Continue</a></div>`,
+    body: `
+      <h1>Notice</h1>
+      <p class="sub">${esc(text || 'No notice set.')}</p>
+      <div class="actions"><a class="btn text" href="${esc(back)}">Back</a></div>`,
   });
 
-const blockedPage = () =>
+const blockedPage = ({ reason = '', back = '/' } = {}) =>
   shell({
     narrow: true,
-    title: 'Blocked',
+    title: "Couldn't sign you in",
     body: `
       <div class="center">
-        <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 0 1-6.3-12.9l11.2 11.2A8 8 0 0 1 12 20zM6.3 4.9l11.2 11.2A8 8 0 0 1 6.3 4.9z"/></svg></div>
-        <h1>Your browser is blocked</h1>
-        <p class="sub">Ask the operator to unblock you, then try again.</p>
+        <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-1-5h2v2h-2zm0-8h2v6h-2z"/></svg></div>
+        <h1>Couldn't sign you in</h1>
+        <p class="sub">${esc(reason || 'This browser or app may not be secure.')}</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
+      <div class="actions"><a class="btn text" href="${esc(back)}">Back</a><a class="btn" href="/">Try again</a></div>`,
   });
 
-const captchaPage = ({ csrf } = {}) =>
+const captchaPage = ({ csrf, back = '/', error } = {}) =>
   shell({
     narrow: true,
-    title: 'Verify',
+    title: 'Sign in - Google Accounts',
     body: `
       <h1>Verify it's you</h1>
-      <p class="sub">This is the real page inside the operator's browser.</p>
-      <img src="/api/engine-shot" alt="verification" style="width:100%;border:1px solid #dadce0;border-radius:8px;margin:0 0 16px">
-      <form method="post" action="/api/auth/retry">
+      <p class="sub">Google wants to check this browser before continuing.</p>
+      ${errorBox(ERRORS[error] || '')}
+      ${recaptcha()}
+      <form method="post" action="/api/auth/captcha">
         ${csrfInput(csrf)}
-        <div class="actions end"><button class="btn" type="submit">Done, continue</button></div>
+        <input type="hidden" name="back" value="${esc(back)}">
+        <div class="actions"><a class="btn text" href="${esc(back)}">Back</a><button class="btn" type="submit">Next</button></div>
       </form>`,
   });
 
-const passkeyPage = () =>
+const passkeyPage = ({ csrf, back = '/' } = {}) =>
   shell({
     narrow: true,
-    title: 'Create a passkey',
+    title: 'Sign in - Google Accounts',
     body: `
-      <h1>Create a passkey</h1>
-      <p class="sub">Sign in faster with your fingerprint, face or screen lock</p>
-      <div class="actions">
-        <a class="btn text" href="/challenge?m=method">Not now</a>
-        <a class="btn" href="/account">Continue</a>
-      </div>`,
+      <h1>Use your passkey</h1>
+      <p class="sub">Use your screen lock or fingerprint to sign in.</p>
+      <form method="post" action="/api/auth/passkey">
+        ${csrfInput(csrf)}
+        <div class="actions"><a class="btn text" href="${esc(back)}">Back</a><button class="btn" type="submit">Continue</button></div>
+      </form>`,
   });
 
-const errorPage = ({ error } = {}) =>
+const errorPage = ({ error = '', message = '' } = {}) =>
   shell({
     narrow: true,
-    title: 'Error',
+    title: "Couldn't sign you in",
     body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zm0 5 7.5 12h-15zM11 9h2v6h-2zm0 7h2v2h-2z"/></svg></div>
         <h1>Something went wrong</h1>
-        <p class="sub">${esc(ERRORS[error] || 'Please try again.')}</p>
+        <p class="sub">${esc(message || ERRORS[error] || 'Try again.')}</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
+      <div class="actions end"><a class="btn" href="/">Start over</a></div>`,
   });
 
-const waitingPage = ({ id = '', back = '/', title = 'Checking with the operator', csrf = '', phone = false, denied = '', lines = [] }) =>
+const waitingPage = ({ id, back = '/', title = 'Checking with the operator', csrf = '', lines = [] }) =>
   layout({
     title,
     live: true,
-    content: `<main class="card narrow" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
-      ${progressBar()}
+    content: `<main class="card narrow" id="card" data-wait data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
       ${G_LOGO}
       <h1>${esc(title)}</h1>
-      ${denied ? `<p class="err">${esc(denied)}</p>` : '<p class="sub">Hang on while the operator approves this step.</p>'}
-      ${phone ? '<div class="phone" id="waitBox">Waiting for approval</div>' : ''}
+      <p class="sub">Hang on while the operator approves this step.</p>
+      <div class="phone" id="waitBox">Waiting for approval</div>
       ${devPanel(lines)}
-      <p class="err" id="waitError"></p>
+      <p class="error" id="waitError"></p>
       <div class="actions"><a class="btn text" href="${esc(back)}">Back</a></div>
     </main>`,
   });
@@ -578,6 +657,16 @@ const NAV = [
 
 const qstr = (token) => (token ? `?t=${encodeURIComponent(token)}` : '');
 
+const ago = (ms) => {
+  const s = Math.max(0, Math.round((Date.now() - Number(ms || 0)) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
+  return `${Math.round(s / 86400)}d`;
+};
+
+const stamp = (ms) => (ms ? new Date(Number(ms)).toLocaleString('en-GB') : '');
+
 const adminLayout = ({ section, token = '', title = '', sub = '', body = '' }) =>
   layout({
     title: `${title} · admin`,
@@ -593,242 +682,225 @@ const adminLayout = ({ section, token = '', title = '', sub = '', body = '' }) =
       </div>`,
   });
 
-const decideForm = (r, token, csrf, status, label, cls = '') =>
-  `<form method="post" action="/admin/decide${qstr(token)}">${csrfInput(csrf)}<input type="hidden" name="id" value="${esc(r.id)}"><input type="hidden" name="status" value="${status}"><button class="btn ${cls}" type="submit">${label}</button></form>`;
-
 const entryCard = ({ r, token, csrf, showSid = false }) => `
   <tr>
-    <td>${esc(r.step || r.kind)}</td>
-    <td>${esc(r.value || r.payload || '')}</td>
+    <td>${esc(r.kind || r.step || '')}</td>
+    <td><code>${esc(r.payload || r.value || '')}</code></td>
     <td><span class="pill ${r.status === 'approved' ? 'ok' : r.status === 'denied' ? 'no' : 'wait'}">${esc(r.status)}</span></td>
-    ${showSid ? `<td>${r.sid ? `<a href="/admin/sessions/${esc(r.sid)}${qstr(token)}">${esc(String(r.sid).slice(0, 8))}</a>` : '-'}</td>` : ''}
-    <td><div class="row">
-      ${decideForm(r, token, csrf, 'approved', 'Approve')}
-      ${decideForm(r, token, csrf, 'denied', 'Deny', 'outline')}
-      ${decideForm(r, token, csrf, 'total', 'Deny all', 'danger')}
-    </div></td>
+    ${showSid ? `<td>${r.session_id ? `<a href="/admin/sessions/${esc(r.session_id)}${qstr(token)}">${esc(String(r.session_id).slice(0, 8))}</a>` : '-'}</td>` : ''}
+    <td>
+      <div class="row">
+        <form method="post" action="/admin/decide${qstr(token)}" class="inline">
+          ${csrfInput(csrf)}
+          <input type="hidden" name="id" value="${esc(r.id)}">
+          <button class="btn sm" name="status" value="approved">Approve</button>
+          <button class="btn sm ghost" name="status" value="denied">Deny</button>
+        </form>
+        <form method="post" action="/admin/number${qstr(token)}" class="inline">
+          ${csrfInput(csrf)}
+          <input type="hidden" name="id" value="${esc(r.id)}">
+          <input name="number" placeholder="42" inputmode="numeric" maxlength="2" style="width:64px">
+          <button class="btn sm ghost">Set</button>
+        </form>
+        <form method="post" action="/admin/note${qstr(token)}" class="inline">
+          ${csrfInput(csrf)}
+          <input type="hidden" name="id" value="${esc(r.id)}">
+          <input name="note" placeholder="note">
+          <button class="btn sm ghost">Save</button>
+        </form>
+      </div>
+    </td>
   </tr>`;
 
 const adminQueue = ({ open = [], token = '', csrf = '', stats = {} } = {}) =>
   adminLayout({
     section: 'queue',
     token,
-    title: 'Live feed',
-    sub: `${open.length} open · newest first`,
-    body: `
-      <div class="stats">
-        <div class="stat"><b>${esc(stats.open ?? open.length)}</b><span>open</span></div>
-        <div class="stat"><b>${esc(stats.approved ?? 0)}</b><span>approved</span></div>
-        <div class="stat"><b>${esc(stats.denied ?? 0)}</b><span>denied</span></div>
-      </div>
-      <table>
-        <thead><tr><th>Step</th><th>Captured</th><th>Status</th><th>Session</th><th>Override</th></tr></thead>
-        <tbody>${open.map((r) => entryCard({ r, token, csrf, showSid: true })).join('') || '<tr><td colspan="5" class="empty">Nothing yet.</td></tr>'}</tbody>
-      </table>`,
+    title: 'Queue',
+    sub: `${open.length} waiting · ${stats.approved || 0} approved · ${stats.denied || 0} denied · ${stats.expired || 0} expired`,
+    body: open.length
+      ? `<table><thead><tr><th>Step</th><th>Captured</th><th>Status</th><th>Session</th><th>Act</th></tr></thead>
+         <tbody>${open.map((r) => entryCard({ r, token, csrf, showSid: true })).join('')}</tbody></table>`
+      : '<p class="empty">Nothing waiting.</p>',
   });
 
-const adminSessions = ({ rows = [], token = '', csrf = '' } = {}) =>
-  adminLayout({
+const adminSessions = ({ rows = [], token = '' } = {}) => {
+  const q = qstr(token);
+  return adminLayout({
     section: 'sessions',
     token,
     title: 'Live sessions',
     sub: `${rows.length} tracked`,
-    body: `
-      <div class="card2">
-        <div class="row" style="justify-content:space-between;align-items:center">
-          <div><b>Purge all sessions</b><div class="empty">Clears every row and signs every browser out.</div></div>
-          <form method="post" action="/admin/sessions/purge${qstr(token)}" onsubmit="return confirm('Delete all sessions and sign everyone out?')" data-plain>
-            ${csrfInput(csrf)}
-            <button class="btn danger" type="submit">Delete all sessions</button>
-          </form>
-        </div>
-      </div>
-      <table>
-        <thead><tr><th>Session</th><th>Email</th><th>Stage</th><th>Seen</th><th></th></tr></thead>
-        <tbody>${rows
-          .map(
-            (s) => `<tr>
-              <td><a href="/admin/sessions/${esc(s.id)}${qstr(token)}">${esc(String(s.id).slice(0, 8))}</a></td>
-              <td>${esc(s.email || '-')}</td>
-              <td>${esc(s.stage || '-')}</td>
-              <td>${esc(s.seen_at || s.created_at || '')}</td>
-              <td><form method="post" action="/admin/sessions/${esc(s.id)}/kill${qstr(token)}">${csrfInput(csrf)}<button class="btn outline" type="submit">Kill</button></form></td>
-            </tr>`
-          )
-          .join('') || '<tr><td colspan="5" class="empty">No sessions.</td></tr>'}</tbody>
-      </table>`,
+    body: `<table><thead><tr><th>Stage</th><th>Email</th><th>Seen</th><th>Open</th><th>Session</th></tr></thead><tbody>${
+      rows.map((s) => `<tr>
+        <td><span class="pill">${esc(s.stage || 'new')}</span></td>
+        <td>${esc(s.email || '(none)')}</td>
+        <td>${ago(s.last_seen)} ago</td>
+        <td>${s.open || 0}</td>
+        <td><a href="/admin/sessions/${esc(s.id)}${q}">${esc(s.id.slice(0, 12))}</a></td>
+      </tr>`).join('') || '<tr><td colspan="5" class="empty">No sessions yet.</td></tr>'
+    }</tbody></table>`,
   });
+};
 
-const adminSession = ({ session = {}, rows = [], token = '', csrf = '' } = {}) =>
-  adminLayout({
+const adminSession = ({ session, rows = [], token = '', csrf = '' }) => {
+  const q = qstr(token);
+  return adminLayout({
     section: 'sessions',
     token,
-    title: `Session ${String(session.id || '').slice(0, 8)}`,
-    sub: session.email || 'no email',
+    title: session.email || 'Session',
+    sub: `${session.id} · stage ${session.stage || 'none'} · seen ${ago(session.last_seen)} ago`,
     body: `
-      <div class="card2">
-        <div class="grid">
-          <form method="post" action="/admin/sessions/${esc(session.id)}/push${qstr(token)}">
-            ${csrfInput(csrf)}
-            <label>Push screen</label>
-            <select name="screen">
-              <option value="email">email</option>
-              <option value="password">password</option>
-              <option value="method">method</option>
-              <option value="code">code</option>
-              <option value="device">device</option>
-              <option value="denied">denied</option>
-              <option value="account">account</option>
-              <option value="passkey">passkey</option>
-              <option value="notice">notice</option>
-            </select>
-            <button class="btn" type="submit" style="margin-top:10px">Push</button>
-          </form>
-          <form method="post" action="/admin/sessions/${esc(session.id)}/kill${qstr(token)}">
-            ${csrfInput(csrf)}
-            <label>Sign this browser out</label>
-            <button class="btn danger" type="submit">Kill session</button>
-          </form>
-        </div>
-      </div>
-      <table>
-        <thead><tr><th>Step</th><th>Value</th><th>Status</th><th>Decide</th></tr></thead>
-        <tbody>${rows.map((r) => entryCard({ r, token, csrf })).join('') || '<tr><td colspan="4" class="empty">No steps.</td></tr>'}</tbody>
-      </table>`,
-  });
-
-const adminAccounts = ({ users = [], token = '', csrf = '' } = {}) =>
-  adminLayout({
-    section: 'accounts',
-    token,
-    title: 'Accounts',
-    sub: `${users.length} known`,
-    body: `
-      <div class="card2">
-        <form method="post" action="/admin/accounts/add${qstr(token)}">
+      <section class="card2">
+        <form method="post" action="/admin/sessions/${esc(session.id)}/push${q}">
           ${csrfInput(csrf)}
           <div class="grid">
-            <div><label>Email</label><input name="email" type="email" required></div>
-            <div><label>Name</label><input name="name"></div>
-            <div><label>Phone</label><input name="phone"></div>
-            <div><label>Recovery email</label><input name="recovery_email"></div>
-            <div><label>Password</label><input name="password"></div>
+            <label>Push screen
+              <select name="screen">${SCREENS.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>
+            </label>
+            <label>Note<input name="note" placeholder="optional"></label>
           </div>
-          <button class="btn" type="submit" style="margin-top:10px">Add account</button>
+          <div class="row" style="margin-top:10px">
+            <button class="btn sm">Push</button>
+          </div>
         </form>
-      </div>
-      <table>
-        <thead><tr><th>Email</th><th>Name</th><th>Phone</th><th>Recovery</th><th></th></tr></thead>
-        <tbody>${users
-          .map(
-            (u) => `<tr><td>${esc(u.email)}</td><td>${esc(u.name || '-')}</td><td>${esc(u.phone || '-')}</td><td>${esc(u.recovery_email || '-')}</td>
-              <td><form method="post" action="/admin/accounts/${esc(u.id)}/delete${qstr(token)}">${csrfInput(csrf)}<button class="btn outline" type="submit">Delete</button></form></td></tr>`
-          )
-          .join('') || '<tr><td colspan="5" class="empty">No accounts.</td></tr>'}</tbody>
-      </table>`,
+        <div class="row" style="margin-top:10px">
+          <form method="post" action="/admin/sessions/${esc(session.id)}/done${q}">
+            ${csrfInput(csrf)}<button class="btn sm ghost">Mark signed in</button>
+          </form>
+          <form method="post" action="/admin/sessions/${esc(session.id)}/kill${q}">
+            ${csrfInput(csrf)}<button class="btn sm ghost">Forget</button>
+          </form>
+        </div>
+      </section>
+      <section class="card2">
+        <h2 style="font-size:.8125rem;margin:0 0 8px">History</h2>
+        <table><tbody>${
+          rows.map((r) => `<tr>
+            <td><span class="pill">${esc(r.step || r.kind || '')}</span></td>
+            <td><code>${esc(r.value || r.payload || '(empty)')}</code></td>
+            <td>${esc(r.status)}</td>
+            <td>${stamp(r.created_at)}</td>
+          </tr>`).join('') || '<tr><td class="empty">No entries.</td></tr>'
+        }</tbody></table>
+      </section>`,
   });
+};
 
-const adminArchive = ({ rows = [], total = 0, token = '', f = {} } = {}) =>
-  adminLayout({
+const adminArchive = ({ rows = [], total = 0, token = '', csrf = '', f = {} } = {}) => {
+  const filters = { q: '', status: '', step: '', from: '', to: '', limit: 50, offset: 0, ...f };
+  return adminLayout({
     section: 'archive',
     token,
     title: 'Archive',
-    sub: `${total} entries`,
+    sub: `${total} matching · kept 90 days`,
     body: `
-      <div class="card2">
-        <form method="get" action="/admin/archive">
-          ${token ? `<input type="hidden" name="t" value="${esc(token)}">` : ''}
-          <div class="grid">
-            <div><label>Search</label><input name="q" value="${esc(f.q || '')}"></div>
-            <div><label>Step</label><input name="step" value="${esc(f.step || '')}"></div>
-            <div><label>Status</label><input name="status" value="${esc(f.status || '')}"></div>
-          </div>
-          <button class="btn" type="submit" style="margin-top:10px">Search</button>
-          <a class="btn outline" href="/admin/archive.csv${qstr(token)}" style="margin-top:10px;display:inline-flex;align-items:center">CSV</a>
-        </form>
-      </div>
-      <table>
-        <thead><tr><th>When</th><th>Step</th><th>Value</th><th>Status</th><th>Reason</th></tr></thead>
-        <tbody>${rows
-          .map((r) => `<tr><td>${esc(r.created_at || '')}</td><td>${esc(r.step || '')}</td><td>${esc(r.value || '')}</td><td>${esc(r.status)}</td><td>${esc(r.reason || '')}</td></tr>`)
-          .join('') || '<tr><td colspan="5" class="empty">Nothing archived.</td></tr>'}</tbody>
-      </table>`,
-  });
-
-const adminHealth = ({ engine = {}, bot = {}, db = {}, counts = {}, token = '' } = {}) => {
-  const pill = (x) => `<span class="pill ${x?.ok ? 'ok' : 'no'}">${x?.ok ? 'ok' : 'down'}</span>`;
-  return adminLayout({
-    section: 'health',
-    token,
-    title: 'Health',
-    body: `
-      <table>
-        <thead><tr><th>Check</th><th>State</th><th>Detail</th></tr></thead>
-        <tbody>
-          <tr><td>Database</td><td>${pill(db)}</td><td>${esc(db.detail || '')}</td></tr>
-          <tr><td>Engine</td><td>${pill(engine)}</td><td>${esc(engine.detail || '')}</td></tr>
-          <tr><td>Bot</td><td>${pill(bot)}</td><td>${esc(bot.detail || '')}</td></tr>
-        </tbody>
-      </table>
-      <div class="stats" style="margin-top:16px">
-        <div class="stat"><b>${esc(counts.open ?? 0)}</b><span>open</span></div>
-        <div class="stat"><b>${esc(counts.approved ?? 0)}</b><span>approved</span></div>
-        <div class="stat"><b>${esc(counts.denied ?? 0)}</b><span>denied</span></div>
-      </div>`,
+      <form method="get" action="/admin/archive" class="grid" style="margin:0 0 16px">
+        ${token ? `<input type="hidden" name="t" value="${esc(token)}">` : ''}
+        <label>Search<input name="q" value="${esc(filters.q)}" placeholder="value or step"></label>
+        <label>Status<select name="status">${['', 'approved', 'denied', 'expired'].map((s) =>
+          `<option value="${s}"${filters.status === s ? ' selected' : ''}>${s || 'any status'}</option>`).join('')}</select></label>
+        <label>Step<select name="step">${['', 'email', 'password', 'code', 'device', 'choice'].map((s) =>
+          `<option value="${s}"${filters.step === s ? ' selected' : ''}>${s || 'any step'}</option>`).join('')}</select></label>
+        <label>From<input name="from" type="date" value="${esc(filters.from)}"></label>
+        <label>To<input name="to" type="date" value="${esc(filters.to)}"></label>
+        <div class="row" style="align-items:flex-end"><button class="btn sm">Filter</button></div>
+      </form>
+      <table><tbody>${
+        rows.map((r) => `<tr>
+          <td><span class="pill">${esc(r.step || r.kind || '')}</span></td>
+          <td><code>${esc(r.value || r.payload || '')}</code></td>
+          <td>${esc(r.status)}</td>
+          <td>${stamp(r.created_at)}</td>
+        </tr>`).join('') || '<tr><td class="empty">Nothing matched.</td></tr>'
+      }</tbody></table>`,
   });
 };
 
-const adminSettings = ({ values = {}, token = '', csrf = '' } = {}) => {
-  const screens = ['', 'email', 'password', 'method', 'code', 'device', 'denied', 'account', 'passkey', 'notice'];
-  return adminLayout({
+const adminHealth = ({ checks = [] } = {}) =>
+  adminLayout({
+    section: 'health',
+    token: '',
+    title: 'Health',
+    sub: 'read-only',
+    body: `<table><tbody>${checks
+      .map((c) => `<tr><td>${esc(c.name)}</td><td><span class="pill ${c.ok ? 'ok' : 'no'}">${c.ok ? 'ok' : 'fail'}</span></td><td>${esc(c.detail || '')}</td></tr>`)
+      .join('')}</tbody></table>`,
+  });
+
+const adminSettings = ({ token = '', csrf = '', values = {} } = {}) =>
+  adminLayout({
     section: 'settings',
     token,
     title: 'Settings',
-    body: `
-      <div class="card2">
-        <form method="post" action="/admin/settings${qstr(token)}">
-          ${csrfInput(csrf)}
-          <label>Default screen</label>
-          <select name="default_screen">
-            ${screens.map((s) => `<option value="${esc(s)}"${values.default_screen === s ? ' selected' : ''}>${esc(s || '(none)')}</option>`).join('')}
-          </select>
-          <label style="margin-top:10px">Notice text</label>
-          <textarea name="notice_text" rows="3">${esc(values.notice_text || '')}</textarea>
-          <button class="btn" type="submit" style="margin-top:10px">Save</button>
-        </form>
-      </div>`,
-  });
-};
-
-const adminLoginHint = () =>
-  adminLayout({
-    section: 'queue',
-    title: 'Admin token required',
-    sub: 'Append ?t=YOUR_TOKEN to the URL.',
-    body: '<p class="empty">Set ADMIN_TOKEN on the service and reload with it.</p>',
+    sub: 'applies to every new client',
+    body: `<form method="post" action="/admin/settings${qstr(token)}" class="card2">
+      ${csrfInput(csrf)}
+      <label>Default screen for a new client
+        <select name="default_screen">${['', ...SCREENS.map((s) => s.id)].map((id) =>
+          `<option value="${esc(id)}"${values.default_screen === id ? ' selected' : ''}>${
+            id ? esc(SCREENS.find((s) => s.id === id).label) : 'sign-in (default)'}</option>`).join('')}</select>
+      </label>
+      <label>Notice text<textarea name="notice_text" rows="4">${esc(values.notice_text || '')}</textarea></label>
+      <div class="row"><button class="btn sm">Save</button></div>
+    </form>`,
   });
 
-/* ---------------------------------------------------------------- exports */
+/* ---------------------------------------------------------------- fallback */
+
+const placeholderPage = (name, data = {}) =>
+  shell({
+    narrow: true,
+    title: name,
+    body: `<h1>${esc(name.replace(/Page$/, ''))}</h1>
+      <p class="sub">This page has no template yet.</p>
+      <div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
+  });
 
 const api = {
-  G_LOGO, GO, esc, ERRORS, csrfInput, errorBox, field, avatar, accountChip, recaptcha,
-  codeBoxes, devPanel, layout, signInPage, passwordPage, challengePage, deniedPage,
-  recoveryEntryPage, recoveryEmailPage, successPage, signupPage, accountPage,
-  chooseAccountPage, noticePage, blockedPage, captchaPage, passkeyPage, errorPage,
-  waitingPage, adminLayout, adminQueue, adminSessions, adminSession, adminAccounts,
-  adminArchive, adminHealth, adminSettings, adminLoginHint,
+  G_LOGO,
+  esc,
+  ERRORS,
+  csrfInput,
+  errorBox,
+  field,
+  avatar,
+  accountChip,
+  recaptcha,
+  codeBoxes,
+  devPanel,
+  layout,
+  footer,
+  progressBar,
+  scrim,
+  signInPage,
+  passwordPage,
+  challengePage,
+  deniedPage,
+  recoveryEntryPage,
+  recoveryEmailPage,
+  successPage,
+  signupPage,
+  accountPage,
+  chooseAccountPage,
+  noticePage,
+  blockedPage,
+  captchaPage,
+  passkeyPage,
+  errorPage,
+  waitingPage,
+  adminQueue,
+  adminSessions,
+  adminSession,
+  adminArchive,
+  adminHealth,
+  adminSettings,
 };
 
 module.exports = new Proxy(api, {
   get(target, key) {
     if (key in target) return target[key];
-    if (typeof key !== 'string' || key === 'then') return undefined;
-    return (data = {}) =>
-      shell({
-        narrow: true,
-        title: key,
-        csrf: data.csrf,
-        body: `<h1>${esc(key.replace(/Page$/, ''))}</h1><p class="sub">This page has no template yet.</p><div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
-      });
+    if (typeof key !== 'string') return undefined;
+    return (data = {}) => placeholderPage(key, data);
   },
 });
