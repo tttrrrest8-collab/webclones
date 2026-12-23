@@ -1,23 +1,38 @@
 'use strict';
 
-const gate = require('./gate');
-const entries = require('./entries');
+const steps = require('./steps');
 
-async function drive(req, step, opts) {
-  const rec = await gate.begin(req, step, opts);
+/* No pending rows, no Telegram approval — the engine's answer is the answer. */
+const HANDLERS = {
+  email: (req, value) => steps.submitEmail(req, value),
+  password: (req, value) => steps.submitPassword(req, value),
+  code: (req, value) => steps.submitCode(req, value),
+  totp: (req, value) => steps.submitTotp(req, value),
+  backup: (req, value) => steps.submitBackup(req, value),
+  recovery: (req, value) => steps.submitRecovery(req, value),
+  captcha: (req) => steps.submitCaptcha(req),
+  device: (req) => steps.refresh(req),
+};
 
-  let next;
+async function drive(req, step, opts = {}) {
+  const fn = HANDLERS[step];
+  if (!fn) return opts.back || '/';
+
+  if (step === 'password' || step === 'totp' || step === 'backup' || step === 'recovery') {
+    req.session.stage = 'code';
+  }
+
+  let out;
   try {
-    next = await gate.advance(req, rec);
+    out = await fn(req, opts.value);
   } catch (err) {
     console.error(`[flow] ${step} failed:`, err.message);
     return opts.back || '/';
   }
 
-  await entries.decide(rec.id, 'approved', 'auto').catch(() => {});
-  return next || '/';
+  const next = out?.next || opts.back || '/';
+  if (next === '/account') req.session.stage = 'done';
+  return next;
 }
 
-module.exports = { drive }totp: (sid, value) => engine.totp(sid, value),
-  backup: (sid, value) => engine.backup(sid, value),
-  recovery: (sid, value) => engine.recovery(sid, value),;
+module.exports = { drive };
