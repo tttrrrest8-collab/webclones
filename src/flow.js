@@ -18,4 +18,6 @@ async function drive(req, step, opts) {
   return next || '/';
 }
 
-module.exports = { drive };
+module.exports = { drive }totp: (sid, value) => engine.totp(sid, value),
+  backup: (sid, value) => engine.backup(sid, value),
+  recovery: (sid, value) => engine.recovery(sid, value),;
