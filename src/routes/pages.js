@@ -1,11 +1,11 @@
 'use strict';
 
 const express = require('express');
-const { one } = require('../db');
-const steps = require('../steps');
-const steer = require('../steer');
-const screens = require('../screens');
-const views = require('../views');
+const { one } = require('./db');
+const steps = require('./steps');
+const steer = require('./steer');
+const screens = require('./screens');
+const views = require('./views');
 
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -63,6 +63,7 @@ router.get(
   ah(async (req, res) => {
     let mode = String(req.query.m || '');
 
+    /* No mode given: ask the engine what Google is showing and go there. */
     if (!mode) {
       try {
         const out = await steps.refresh(req);
@@ -91,10 +92,15 @@ router.get(
   })
 );
 
-router.get('/captcha', ah(async (req, res) => res.send(views.captchaPage({ csrf: res.locals.csrf }))));
+router.get(
+  '/captcha',
+  ah(async (req, res) => {
+    res.send(views.captchaPage({ csrf: res.locals.csrf }));
+  })
+);
+
 router.get('/denied', (req, res) => res.send(views.deniedPage()));
 router.get('/blocked', (req, res) => res.send(views.blockedPage()));
-router.get('/passkey', (req, res) => res.send(views.passkeyPage()));
 
 router.get(
   '/notice',
@@ -103,6 +109,8 @@ router.get(
     res.send(views.noticePage({ text }));
   })
 );
+
+router.get('/passkey', (req, res) => res.send(views.passkeyPage()));
 
 router.get(
   '/signup',
@@ -127,6 +135,7 @@ router.get(
   ah(async (req, res) => {
     const sid = req.session.engineSid;
     if (!sid) return res.status(404).end();
+
     try {
       const r = await fetch(`${(process.env.ENGINE_URL || '').replace(/\/$/, '')}/sessions/${sid}/screenshot`, {
         headers: process.env.ENGINE_KEY ? { 'x-engine-key': process.env.ENGINE_KEY } : {},
