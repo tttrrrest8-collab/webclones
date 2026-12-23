@@ -7,6 +7,9 @@ const RELAY = process.env.PROXY_RELAY === '1';
 const G_LOGO = `<svg class="glogo" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
 
 const GO = {
+  createPersonal: 'https://accounts.google.com/SignUp',
+  createChild: 'https://accounts.google.com/SignUp?rr=child',
+  createWork: 'https://workspace.google.com/signup',
   create: 'https://accounts.google.com/SignUp',
   help: 'https://support.google.com/accounts?hl=en',
   privacy: 'https://policies.google.com/privacy?hl=en',
@@ -113,6 +116,22 @@ body {
 .card.narrow {
   max-width: 448px;
   padding: 40px 32px 32px;
+}
+
+.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 36px;align-items:start;padding:40px;border:0}
+.signin .lead .glogo{width:48px;height:48px}
+.signin .lead h1{margin:64px 0 0;font-size:2.75rem;line-height:1.18}
+.signin .lead .sub{margin:24px 0 0;color:#1f1f1f}
+.signin .body{padding-top:91px}
+.signin .forgot{display:inline-block;margin:10px 0 0;font-size:1rem;font-weight:500}
+.signin .guest{margin:48px 0 0;font-size:1rem}
+.signin .actions{margin-top:48px;gap:24px}
+@media(max-width:700px){
+.card.signin{grid-template-columns:1fr;padding:32px 24px}
+.signin .lead h1{margin-top:36px;font-size:2rem}
+.signin .body{padding-top:12px}
+.signin .guest{margin-top:32px}
+.signin .actions{margin-top:36px}
 }
 
 .glogo {
@@ -990,21 +1009,52 @@ const shell = ({ title, lead = '', body = '', live = false, narrow = false }) =>
 const signInPage = ({ csrf, error, email = '' }) =>
   shell({
     title: 'Sign in - Google Accounts',
+    cls: 'signin',
     lead: `
+      <img class="glogo" src="https://www.gstatic.com/images/branding/googleg_gradient/svg/googleg_gradient_standard_48px.svg" width="48" height="48" alt="Google">
       <h1>Sign in</h1>
       <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
     body: `
       ${errorBox(error)}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
-        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
-        <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
+        <div class="field">
+          <input type="text" id="identifierId" name="identifier" value="${esc(email)}" placeholder=" "
+            autocomplete="username" spellcheck="false" aria-label="Email or phone"${email ? '' : ' autofocus'}>
+          <label for="identifierId">Email or phone</label>
+        </div>
+        <a class="forgot" href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a>
         <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
-        <div class="actions end">
-          <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
+        <div class="actions">
+          <div class="menu-wrap">
+            <button class="btn text" id="createBtn" type="button" aria-haspopup="menu" aria-expanded="false">Create account</button>
+            <div class="menu" id="createMenu" role="menu" hidden>
+              <a href="${GO.createPersonal}" role="menuitem" target="_blank" rel="noopener">For my personal use</a>
+              <a href="${GO.createChild}" role="menuitem" target="_blank" rel="noopener">For my child</a>
+              <a href="${GO.createWork}" role="menuitem" target="_blank" rel="noopener">For work or my business</a>
+            </div>
+          </div>
           <button class="btn" type="submit">Next</button>
         </div>
-      </form>`,
+      </form>
+      <script>
+      (function () {
+        var b = document.getElementById('createBtn');
+        var m = document.getElementById('createMenu');
+        if (!b || !m) return;
+        b.addEventListener('click', function (e) {
+          e.stopPropagation();
+          m.hidden = !m.hidden;
+          b.setAttribute('aria-expanded', String(!m.hidden));
+        });
+        document.addEventListener('click', function (e) {
+          if (!e.target.closest('.menu-wrap')) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') { m.hidden = true; b.setAttribute('aria-expanded', 'false'); b.focus(); }
+        });
+      })();
+      </script>`,
   });
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
