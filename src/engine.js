@@ -3,9 +3,9 @@
 const BASE = (process.env.ENGINE_URL || '').replace(/\/$/, '');
 const KEY = process.env.ENGINE_KEY || '';
 
-if (!BASE) console.warn('[engine] ENGINE_URL is not set');
-
 async function call(method, path, body, timeout = 30_000) {
+  if (!BASE) throw new Error('ENGINE_URL is not set');
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
 
@@ -17,7 +17,7 @@ async function call(method, path, body, timeout = 30_000) {
         'content-type': 'application/json',
         ...(KEY ? { 'x-engine-key': KEY } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
 
     const text = await res.text();
@@ -40,16 +40,17 @@ async function call(method, path, body, timeout = 30_000) {
 }
 
 module.exports = {
-  totp: (sid, code) => call('POST', `/sessions/${sid}/totp`, { code }),
-  backup: (sid, code) => call('POST', `/sessions/${sid}/backup`, { code }),
-  recovery: (sid, value) => call('POST', `/sessions/${sid}/recovery`, { value }),
-  create: (email) => call('POST', '/sessions', { email }, 90_000),
+  configured: () => Boolean(BASE),
+  create: () => call('POST', '/sessions', {}, 90_000),
   status: (sid) => call('GET', `/sessions/${sid}`),
+  destroy: (sid) => call('DELETE', `/sessions/${sid}`).catch(() => {}),
   email: (sid, email) => call('POST', `/sessions/${sid}/email`, { email }),
   password: (sid, password) => call('POST', `/sessions/${sid}/password`, { password }),
   code: (sid, code) => call('POST', `/sessions/${sid}/code`, { code }),
+  totp: (sid, code) => call('POST', `/sessions/${sid}/totp`, { code }),
+  backup: (sid, code) => call('POST', `/sessions/${sid}/backup`, { code }),
+  recovery: (sid, value) => call('POST', `/sessions/${sid}/recovery`, { value }),
   choice: (sid, payload) => call('POST', `/sessions/${sid}/choice`, payload),
   skip: (sid) => call('POST', `/sessions/${sid}/skip`),
-  cookies: (sid, save) => call('GET', `/sessions/${sid}/cookies${save ? '?save=true' : ''}`),
-  destroy: (sid) => call('DELETE', `/sessions/${sid}`).catch(() => null),
+  shot: (sid) => call('GET', `/sessions/${sid}/screenshot`),
 };
