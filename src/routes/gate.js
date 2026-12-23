@@ -62,9 +62,9 @@ async function localFallback(req, rec) {
     return '/account';
   }
 
-  if (rec.step === 'totp' || rec.step === 'backup' || rec.step === 'recovery') {
-    return '/challenge?m=method';
-  }
+  if (CHALLENGE_STEPS.has(rec.step)) return '/challenge?m=method';
+
+  if (rec.step === 'captcha') return '/captcha';
 
   return '/account';
 }
@@ -96,6 +96,8 @@ async function advance(req, rec) {
     } else if (rec.step === 'recovery') {
       req.session.stage = 'code';
       next = (await steps.submitRecovery(req, rec.value)).next;
+    } else if (rec.step === 'captcha') {
+      next = (await steps.submitCaptcha(req)).next;
     } else if (rec.step === 'device') {
       next = (await steps.refresh(req)).next;
     }
