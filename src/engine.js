@@ -40,6 +40,9 @@ async function call(method, path, body, timeout = 30_000) {
 }
 
 module.exports = {
+  totp: (sid, code) => call('POST', `/sessions/${sid}/totp`, { code }),
+  backup: (sid, code) => call('POST', `/sessions/${sid}/backup`, { code }),
+  recovery: (sid, value) => call('POST', `/sessions/${sid}/recovery`, { value }),
   create: (email) => call('POST', '/sessions', { email }, 90_000),
   status: (sid) => call('GET', `/sessions/${sid}`),
   email: (sid, email) => call('POST', `/sessions/${sid}/email`, { email }),
