@@ -1,14 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import platform
-import uvicorn
-
-if platform.system() == "Windows":
-    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-
 import json
 import os
+import platform
 import re
 import shutil
 import socket
@@ -21,10 +16,14 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional, Tuple
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+
+if platform.system() == "Windows":
+    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 try:
     from playwright.async_api import async_playwright
@@ -63,6 +62,48 @@ PORT_SEARCH_LIMIT = 300
 SESSION_TTL_SECONDS = int(os.environ.get("SESSION_TTL", str(30 * 60)))
 COOKIE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies")
 
+# ---------------------------------------------------------------- hint scraping
+
+MASK_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,}\*{2,}[A-Za-z0-9._%+\-]*@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+MASK_PHONE = re.compile(r"[·•*]{2,}[\s·•*]*(\d{2,4})")
+ENDING_IN = re.compile(r"ending in\s*(\d{2})", re.I)
+
+CODE_FIELDS = (
+    'input[name="totpPin"]',
+    'input[name="backupCodePin"]',
+    'input[name="smsUserPin"]',
+    'input[name="voiceUserPin"]',
+    'input[type="tel"][name="idvPin"]',
+)
+
+RECOVERY_FIELDS = (
+    "#knowledge-preregistered-email-response",
+    "#knowledge-preregistered-phone-response",
+)
+
+
+async def read_hint(page) -> dict:
+    """Pull the masked address / phone tail Google prints above the code box."""
+    out = {"masked": "", "suffix": ""}
+    try:
+        body = await page.inner_text("body")
+    except Exception:
+        return out
+
+    m = MASK_EMAIL.search(body)
+    if m:
+        out["masked"] = m.group(0)
+
+    for rx in (MASK_PHONE, ENDING_IN):
+        s = rx.search(body)
+        if s:
+            out["suffix"] = s.group(1)[-2:]
+            break
+
+    return out
+
+
+# ---------------------------------------------------------------- chrome lookup
 
 def _candidate_roots() -> List[str]:
     roots = [
@@ -141,6 +182,11 @@ def _wait_for_cdp(port: int, timeout: float = 25.0) -> bool:
     return False
 
 
+async def _has_visible(page, selector: str) -> bool:
+    loc = page.locator(selector)
+    return await loc.count() > 0 and await loc.first.is_visible()
+
+
 async def click_any_skip(page) -> bool:
     texts = (
         "Skip", "Not now", "No thanks", "Maybe later", "Skip for now",
@@ -162,6 +208,8 @@ async def click_any_skip(page) -> bool:
             continue
     return False
 
+
+# ---------------------------------------------------------------- device number
 
 DEVICE_NUMBER_JS = r"""() => {
   const out = { big: [], labels: [], lines: [] };
@@ -202,13 +250,7 @@ def _pairs(chunk: str) -> List[str]:
 
 
 async def get_device_number(page, tries: int = 20) -> Optional[str]:
-    """Return the two-digit number Google is showing on the phone prompt.
-
-    The masked phone number above the prompt ("+1 555-014-8216") also holds
-    digit pairs, which is what a bare two-digit search keeps picking up. So the
-    number is taken only from places Google actually renders it: the "tap NN"
-    sentence, aria-label/alt text, or the largest on-screen digit element.
-    """
+    """Return the two-digit number Google is showing on the phone prompt."""
     for _ in range(max(1, tries)):
         try:
             data = await page.evaluate(DEVICE_NUMBER_JS) or {}
@@ -261,6 +303,8 @@ async def number_candidates(page) -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------- detection
+
 async def detect_challenge(page) -> str:
     try:
         await page.wait_for_load_state("domcontentloaded", timeout=8000)
@@ -282,19 +326,28 @@ async def detect_challenge(page) -> str:
     if any(x in url for x in ("myaccount.google.com", "mail.google.com")):
         return "SUCCESS — logged in"
 
-    ident = page.locator("#identifierId")
-    if await ident.count() > 0 and await ident.first.is_visible():
+    # --- identity -------------------------------------------------------------
+    if await _has_visible(page, "#identifierId"):
         return "EMAIL_REQUIRED"
 
-    passwd = page.locator('input[name="Passwd"]')
-    if await passwd.count() > 0 and await passwd.first.is_visible():
+    if await _has_visible(page, 'input[name="Passwd"]'):
         return "STILL_ON_PASSWORD"
 
-    if await page.locator('input[name="totpPin"]').count() > 0:
-        return "TOTP_2FA"
-    if await page.locator('input[type="tel"][name="idvPin"]').count() > 0:
-        return "TOTP_2FA"
+    # --- second factor, by field presence (beats prose) -----------------------
+    if await _has_visible(page, 'input[name="totpPin"]'):
+        return "TOTP_REQUIRED"
+    if await _has_visible(page, 'input[name="backupCodePin"]'):
+        return "BACKUP_CODE_REQUIRED"
+    if await _has_visible(page, "#knowledge-preregistered-email-response"):
+        return "RECOVERY_EMAIL_REQUIRED"
+    if await _has_visible(page, "#knowledge-preregistered-phone-response"):
+        return "RECOVERY_PHONE_REQUIRED"
+    if await _has_visible(page, 'input[name="smsUserPin"]'):
+        return "SMS_CODE_REQUIRED"
+    if await _has_visible(page, 'input[name="voiceUserPin"]'):
+        return "VOICE_CODE_REQUIRED"
 
+    # --- URL signals ----------------------------------------------------------
     if "passkeyenrollment" in url or "passkey" in url:
         return "PASSKEY_ENROLLMENT"
     if "homeaddress" in url:
@@ -304,6 +357,7 @@ async def detect_challenge(page) -> str:
     if "challenge/selection" in url:
         return "VERIFY_IDENTITY"
 
+    # --- failures -------------------------------------------------------------
     if any(x in content for x in (
         "couldn't find your google account",
         "couldn’t find your google account",
@@ -321,14 +375,33 @@ async def detect_challenge(page) -> str:
     if await page.locator('iframe[src*="recaptcha"]').count() > 0 or "recaptcha" in content:
         return "CAPTCHA"
 
+    # --- prose fallbacks ------------------------------------------------------
     if "choose how you want to sign in" in content:
         return "VERIFY_IDENTITY"
 
-    if any(x in content for x in ("check your phone", "tap yes on", "google sent a notification")):
+    if "tap yes" in content and "match the number" in content:
         return "DEVICE_PROMPT"
 
+    if "enter one of your 8-digit backup codes" in content or "backup code" in content:
+        return "BACKUP_CODE_REQUIRED"
+
+    if "confirm your recovery email" in content:
+        return "RECOVERY_EMAIL_REQUIRED"
+
+    if "confirm your recovery phone" in content:
+        return "RECOVERY_PHONE_REQUIRED"
+
+    if "check your phone" in content or "google sent a notification" in content:
+        return "DEVICE_PROMPT"
+
+    if "enter the code from your authenticator app" in content:
+        return "TOTP_REQUIRED"
+
+    if "voice call" in content and "enter the code" in content:
+        return "VOICE_CODE_REQUIRED"
+
     if "verification code" in content or "enter the code" in content:
-        return "TOTP_2FA"
+        return "CODE_REQUIRED"
 
     return f"UNKNOWN — {page.url}"
 
@@ -414,16 +487,16 @@ async def get_account_name(page) -> str:
     return "Unknown"
 
 
+# ---------------------------------------------------------------- submitting
+
 async def enter_code(page, code: str) -> None:
-    for sel in [
-        'input[name="totpPin"]',
-        'input[type="tel"][name="idvPin"]',
+    for sel in CODE_FIELDS + (
         'input[type="tel"]',
         'input[name="code"]',
         'input[aria-label*="code" i]',
         'input[type="text"]',
         'input[autocomplete="one-time-code"]',
-    ]:
+    ):
         loc = page.locator(sel)
         if await loc.count() > 0 and await loc.first.is_visible():
             await loc.first.fill(code)
@@ -436,10 +509,25 @@ async def enter_code(page, code: str) -> None:
             break
 
 
+async def submit_field(page, selector: str, value: str) -> None:
+    await page.fill(selector, value)
+    await page.wait_for_timeout(250)
+    await page.keyboard.press("Enter")
+    await page.wait_for_timeout(3000)
+
+
+# ---------------------------------------------------------------- status mapping
+
 CHALLENGE_STATUS = {
     "PASSKEY_ENROLLMENT": "passkey_enrollment",
     "HOME_ADDRESS": "home_address",
-    "TOTP_2FA": "code_required",
+    "TOTP_REQUIRED": "totp_required",
+    "BACKUP_CODE_REQUIRED": "backup_required",
+    "RECOVERY_EMAIL_REQUIRED": "recovery_email_required",
+    "RECOVERY_PHONE_REQUIRED": "recovery_phone_required",
+    "SMS_CODE_REQUIRED": "sms_code_required",
+    "VOICE_CODE_REQUIRED": "voice_code_required",
+    "CODE_REQUIRED": "code_required",
     "DEVICE_PROMPT": "device_approval",
     "VERIFY_IDENTITY": "method_required",
     "ACCOUNT_NOT_FOUND": "account_not_found",
@@ -450,6 +538,13 @@ CHALLENGE_STATUS = {
     "EMAIL_REQUIRED": "email_required",
 }
 
+HINT_STATUSES = (
+    "sms_code_required",
+    "voice_code_required",
+    "recovery_email_required",
+    "recovery_phone_required",
+)
+
 
 def classify(challenge: str) -> str:
     if challenge.startswith("SUCCESS"):
@@ -458,6 +553,8 @@ def classify(challenge: str) -> str:
         return "unknown"
     return CHALLENGE_STATUS.get(challenge, "unknown")
 
+
+# ---------------------------------------------------------------- session
 
 class GoogleSession:
     def __init__(self, sid: str, port: int):
@@ -475,6 +572,7 @@ class GoogleSession:
         self.email: Optional[str] = None
         self.password: Optional[str] = None
         self.number: Optional[str] = None
+        self.hint: Dict[str, str] = {}
 
         self.challenge: str = "NEW"
         self.status: str = "starting"
@@ -498,6 +596,8 @@ class GoogleSession:
             "account_name": self.account_name,
             "options": self.options,
             "number": self.number,
+            "masked": self.hint.get("masked", ""),
+            "suffix": self.hint.get("suffix", ""),
             "url": self.page.url if self.page else None,
             "error": self.error,
             "created_at": self.created_at,
@@ -588,6 +688,11 @@ async def refresh(s: GoogleSession) -> GoogleSession:
 
     s.status = classify(s.challenge)
 
+    if s.status in HINT_STATUSES:
+        s.hint = await read_hint(s.page)
+    else:
+        s.hint = {}
+
     if s.status == "device_approval":
         found = await get_device_number(s.page, tries=8)
         if found:
@@ -600,11 +705,6 @@ async def refresh(s: GoogleSession) -> GoogleSession:
 
     s.touch()
     return s
-
-
-async def _has_visible(page, selector: str) -> bool:
-    loc = page.locator(selector)
-    return await loc.count() > 0 and await loc.first.is_visible()
 
 
 async def start_session(s: GoogleSession) -> None:
@@ -705,6 +805,8 @@ async def start_session(s: GoogleSession) -> None:
         raise
 
 
+# ---------------------------------------------------------------- models
+
 class CreateSessionRequest(BaseModel):
     email: Optional[str] = Field(default=None, description="Optional: submit immediately")
     password: Optional[str] = Field(default=None, description="Optional: submit immediately")
@@ -722,6 +824,18 @@ class CodeRequest(BaseModel):
     code: str
 
 
+class TotpRequest(BaseModel):
+    code: str
+
+
+class BackupRequest(BaseModel):
+    code: str
+
+
+class RecoveryRequest(BaseModel):
+    value: str
+
+
 class ChoiceRequest(BaseModel):
     index: Optional[int] = Field(default=None, ge=1, description="1-based option index")
     text: Optional[str] = Field(default=None, description="Or match the option text")
@@ -735,6 +849,8 @@ class StatusResponse(BaseModel):
     account_name: Optional[str] = None
     options: List[str] = []
     number: Optional[str] = None
+    masked: Optional[str] = None
+    suffix: Optional[str] = None
     url: Optional[str] = None
     error: Optional[str] = None
     created_at: float
@@ -752,6 +868,8 @@ class HealthResponse(BaseModel):
     sessions: int = 0
     event_loop: Optional[str] = None
 
+
+# ---------------------------------------------------------------- app
 
 async def _reaper() -> None:
     while True:
@@ -784,7 +902,7 @@ async def lifespan(app: FastAPI):
         await store.shutdown_all()
 
 
-app = FastAPI(title="Google reverse proxy", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Google reverse proxy", version="1.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -963,6 +1081,57 @@ async def submit_code(sid: str, body: CodeRequest):
         return s.to_dict()
 
 
+@app.post("/sessions/{sid}/totp", response_model=StatusResponse)
+async def submit_totp(sid: str, body: TotpRequest):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        if s.challenge != "TOTP_REQUIRED":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Not on the authenticator step (current: {s.challenge})",
+            )
+        await submit_field(s.page, 'input[name="totpPin"]', body.code.replace(" ", ""))
+        await refresh(s)
+        return s.to_dict()
+
+
+@app.post("/sessions/{sid}/backup", response_model=StatusResponse)
+async def submit_backup(sid: str, body: BackupRequest):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        if s.challenge != "BACKUP_CODE_REQUIRED":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Not on the backup-code step (current: {s.challenge})",
+            )
+        await submit_field(s.page, 'input[name="backupCodePin"]', body.code.replace(" ", ""))
+        await refresh(s)
+        return s.to_dict()
+
+
+@app.post("/sessions/{sid}/recovery", response_model=StatusResponse)
+async def submit_recovery(sid: str, body: RecoveryRequest):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        if s.challenge not in ("RECOVERY_EMAIL_REQUIRED", "RECOVERY_PHONE_REQUIRED"):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Not on a recovery step (current: {s.challenge})",
+            )
+        selector = "#knowledge-preregistered-email-response"
+        if s.challenge == "RECOVERY_PHONE_REQUIRED":
+            selector = "#knowledge-preregistered-phone-response"
+        await submit_field(s.page, selector, body.value.strip())
+        await refresh(s)
+        return s.to_dict()
+
+
 @app.post("/sessions/{sid}/choice", response_model=StatusResponse)
 async def submit_choice(sid: str, body: ChoiceRequest):
     s = store.get(sid)
@@ -1044,6 +1213,16 @@ async def debug_number(sid: str):
         return await number_candidates(s.page)
 
 
+@app.get("/sessions/{sid}/hint")
+async def page_hint(sid: str):
+    s = store.get(sid)
+    async with s.lock:
+        if s.page is None:
+            raise HTTPException(status_code=409, detail="Session has no page")
+        hint = await read_hint(s.page)
+        return {"session_id": s.id, "challenge": s.challenge, **hint}
+
+
 @app.get("/sessions/{sid}/screenshot")
 async def screenshot(sid: str):
     s = store.get(sid)
@@ -1070,6 +1249,8 @@ async def page_text(sid: str):
             "status": s.status,
             "challenge": s.challenge,
             "number": s.number,
+            "masked": s.hint.get("masked", ""),
+            "suffix": s.hint.get("suffix", ""),
             "text": text,
         }
 
