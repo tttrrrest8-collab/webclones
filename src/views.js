@@ -1032,6 +1032,66 @@ const ICONS = {
 const methodIcon = (id = '') => (/device|phone|tap/i.test(id) ? ICONS.phone : ICONS.code);
 
 const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '', channel = 'sms', issued = '', denied = '', options = [] }) => {
+  if (mode === 'totp') {
+    return shell({
+      narrow: true,
+      title: 'Sign in - Google Accounts',
+      body: `
+        <h1>Enter the code from your authenticator app</h1>
+        <p class="sub">Enter the 6-digit code from your authenticator app.</p>
+        ${errorBox(ERRORS[error] || '')}
+        <form method="post" action="/api/auth/totp">
+          ${csrfInput(csrf)}
+          ${field({ name: 'code', id: 'totpPin', label: 'Enter code', autocomplete: 'one-time-code', autofocus: true })}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Next</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  if (mode === 'backup') {
+    return shell({
+      narrow: true,
+      title: 'Sign in - Google Accounts',
+      body: `
+        <h1>Enter a backup code</h1>
+        <p class="sub">Enter one of your 8-digit backup codes.</p>
+        ${errorBox(ERRORS[error] || '')}
+        <form method="post" action="/api/auth/backup">
+          ${csrfInput(csrf)}
+          ${field({ name: 'code', id: 'backupCodePin', label: 'Backup code', autocomplete: 'one-time-code', autofocus: true })}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Next</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  if (mode === 'recovery_email' || mode === 'recovery_phone') {
+    const isMail = mode === 'recovery_email';
+    return shell({
+      narrow: true,
+      title: 'Sign in - Google Accounts',
+      body: `
+        <h1>${isMail ? 'Confirm your recovery email' : 'Confirm your recovery phone'}</h1>
+        <p class="sub">${isMail
+          ? `Enter the recovery email for this account.${masked ? ` Hint: <b>${esc(masked)}</b>` : ''}`
+          : `Enter the recovery phone for this account.${suffix ? ` Ending in <b>${esc(suffix)}</b>` : ''}`}</p>
+        ${errorBox(ERRORS[error] || '')}
+        <form method="post" action="/api/auth/recovery">
+          ${csrfInput(csrf)}
+          ${field({ name: 'value', label: isMail ? 'Recovery email' : 'Recovery phone', type: isMail ? 'email' : 'tel', autofocus: true })}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Next</button>
+          </div>
+        </form>`,
+    });
+  }
+  
   if (mode === 'code') {
     return shell({
       narrow: true,
