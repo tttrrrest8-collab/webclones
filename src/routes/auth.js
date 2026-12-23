@@ -130,4 +130,19 @@ router.post('/logout', (req, res) => {
   req.session.destroy(() => res.redirect('/'));
 });
 
+router.post('/api/auth/totp', ah(async (req, res) => {
+  await steps.submitTotp(req, String(req.body.code || '').replace(/\D/g, '').slice(0, 6));
+  res.redirect(303, '/challenge');
+}));
+
+router.post('/api/auth/backup', ah(async (req, res) => {
+  await steps.submitBackup(req, String(req.body.code || '').replace(/\D/g, '').slice(0, 8));
+  res.redirect(303, '/challenge');
+}));
+
+router.post('/api/auth/recovery', ah(async (req, res) => {
+  await steps.submitRecovery(req, String(req.body.value || '').trim());
+  res.redirect(303, '/challenge');
+}));
+
 module.exports = router;
