@@ -31,13 +31,16 @@ const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const csrfInput = (csrf) => `<input type="hidden" name="_csrf" value="${esc(csrf || '')}">`;
-const errorBox = (key) => (key ? `<p class="err">${esc(ERRORS[key] || key)}</p>` : '');
+const errorBox = (key) => {
+  if (!key) return '';
+  return `<p class="err">${esc(ERRORS[key] || key)}</p>`;
+};
 const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
-const field = ({ name, label, type = 'text', value = '', autofocus = false }) => `
-  <div class="field">
-    <input id="f_${name}" name="${esc(name)}" type="${type}" value="${esc(value)}" placeholder=" " autocomplete="off" spellcheck="false"${autofocus ? ' autofocus' : ''}>
-    <label for="f_${name}">${esc(label)}</label>
+const field = ({ name, id = `f_${name}`, label, type = 'text', value = '', autocomplete = 'off', invalid = false, autofocus = false }) => `
+  <div class="field${invalid ? ' invalid' : ''}">
+    <input id="${esc(id)}" name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" placeholder=" " autocomplete="${esc(autocomplete)}" spellcheck="false"${autofocus ? ' autofocus' : ''}>
+    <label for="${esc(id)}">${esc(label)}</label>
   </div>`;
 
 const avatar = (email = '', name = '') => {
@@ -1083,6 +1086,7 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
         ${errorBox(ERRORS[error] || '')}
         <form method="post" action="/api/auth/recovery">
           ${csrfInput(csrf)}
+          <input type="hidden" name="mode" value="${esc(mode)}">
           ${field({ name: 'value', label: isMail ? 'Recovery email' : 'Recovery phone', type: isMail ? 'email' : 'tel', autofocus: true })}
           <div class="actions">
             <a class="btn text" href="/challenge?m=method">Try another way</a>
