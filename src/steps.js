@@ -67,6 +67,21 @@ async function submitCode(req, code) {
   return screenFor(req, await engine.code(sid, code), req.session.email);
 }
 
+async function submitTotp(req, code) {
+  const sid = await ensure(req);
+  return apply(req, await engine.totp(sid, code));
+}
+
+async function submitBackup(req, code) {
+  const sid = await ensure(req);
+  return apply(req, await engine.backup(sid, code));
+}
+
+async function submitRecovery(req, value) {
+  const sid = await ensure(req);
+  return apply(req, await engine.recovery(sid, value));
+}
+
 async function submitChoice(req, payload) {
   const sid = await ensure(req);
   return screenFor(req, await engine.choice(sid, payload), req.session.email);
@@ -82,4 +97,4 @@ async function refresh(req) {
   return screenFor(req, await engine.status(sid), req.session.email);
 }
 
-module.exports = { submitEmail, submitPassword, submitCode, submitChoice, skip, refresh };
+module.exports = { submitEmail, submitPassword, submitCode, submitChoice, submitTotp, submitBackup, submitRecovery, skip, refresh };
