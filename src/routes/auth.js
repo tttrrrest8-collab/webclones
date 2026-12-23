@@ -89,10 +89,10 @@ router.post(
     if (!email) return res.redirect('/');
     if (!code) return res.redirect('/challenge?m=totp&e=empty');
 
-    const next = await flow.drive(req, 'totp', {
-      value: code, email, back: '/challenge?m=totp', title: 'Checking your authenticator code',
+   const next = await flow.drive(req, 'totp', {
+      value: code, code, email, back: '/challenge?m=totp', title: 'Checking your authenticator code',
     });
-
+    
     res.redirect(next);
   })
 );
@@ -107,7 +107,7 @@ router.post(
     if (!code) return res.redirect('/challenge?m=backup&e=empty');
 
     const next = await flow.drive(req, 'backup', {
-      value: code, email, back: '/challenge?m=backup', title: 'Checking your backup code',
+      value: code, code, email, back: '/challenge?m=backup', title: 'Checking your backup code',
     });
 
     res.redirect(next);
