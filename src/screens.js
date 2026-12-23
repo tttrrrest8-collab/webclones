@@ -1,25 +1,27 @@
 'use strict';
 
-const SCREENS = [
-  { id: 'email', label: 'Sign-in (email)', path: '/', needsEmail: false },
-  { id: 'password', label: 'Password', path: '/password', needsEmail: true },
-  { id: 'method', label: 'Choose a method', path: '/challenge?m=method', needsEmail: true },
-  { id: 'device', label: 'Phone prompt', path: '/challenge?m=device', needsEmail: true },
-  { id: 'code', label: 'Code by SMS', path: '/challenge?m=code&c=sms', needsEmail: true },
-  { id: 'authenticator', label: 'Authenticator code', path: '/challenge?m=code&c=authenticator', needsEmail: true },
-  { id: 'call', label: 'Code by call', path: '/challenge?m=code&c=call', needsEmail: true },
-  { id: 'emailcode', label: 'Code by recovery email', path: '/challenge?m=code&c=email', needsEmail: true },
-  { id: 'choose-account', label: 'Choose an account', path: '/choose-account', needsEmail: false },
-  { id: 'captcha', label: 'Captcha', path: '/captcha', needsEmail: false },
-  { id: 'blocked', label: 'Blocked browser', path: '/blocked', needsEmail: false },
-  { id: 'passkey', label: 'Passkey enrolment', path: '/passkey', needsEmail: false },
-  { id: 'notice', label: 'Operator notice', path: '/notice', needsEmail: false },
-  { id: 'error', label: 'Generic error', path: '/error', needsEmail: false },
-  { id: 'denied', label: 'Identity not verified', path: '/denied', needsEmail: false },
-  { id: 'account', label: 'Signed in', path: '/account', needsEmail: true },
+const LIST = [
+  { id: 'email', label: 'Email step', path: '/' },
+  { id: 'password', label: 'Password step', path: '/password' },
+  { id: 'method', label: 'Choose a method', path: '/challenge?m=method' },
+  { id: 'code', label: 'SMS / voice code', path: '/challenge?m=code' },
+  { id: 'totp', label: 'Authenticator code', path: '/challenge?m=totp' },
+  { id: 'backup', label: 'Backup code', path: '/challenge?m=backup' },
+  { id: 'recovery_email', label: 'Recovery email', path: '/challenge?m=recovery_email' },
+  { id: 'recovery_phone', label: 'Recovery phone', path: '/challenge?m=recovery_phone' },
+  { id: 'device', label: 'Tap Yes on phone', path: '/challenge?m=device' },
+  { id: 'captcha', label: 'Captcha', path: '/captcha' },
+  { id: 'denied', label: 'Denied', path: '/denied' },
+  { id: 'blocked', label: 'Blocked', path: '/blocked' },
+  { id: 'passkey', label: 'Passkey', path: '/passkey' },
+  { id: 'notice', label: 'Notice', path: '/notice' },
+  { id: 'account', label: 'Signed in', path: '/account' },
 ];
 
-const byId = new Map(SCREENS.map((s) => [s.id, s]));
+const byId = new Map(LIST.map((s) => [s.id, s]));
+
 const path = (id) => byId.get(id)?.path || '/';
 
-module.exports = { SCREENS, byId, path };
+const SCREENS = LIST;
+
+module.exports = { SCREENS, byId, path, LIST };
