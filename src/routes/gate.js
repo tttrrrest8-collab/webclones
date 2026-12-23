@@ -17,6 +17,7 @@ const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 const PHONE_STEPS = new Set(['code', 'device']);
+const CHALLENGE_STEPS = new Set(['totp', 'backup', 'recovery']);
 const qs = (req) => (req.query.t ? `?t=${encodeURIComponent(req.query.t)}` : '');
 
 async function ensureUser(email) {
@@ -61,6 +62,10 @@ async function localFallback(req, rec) {
     return '/account';
   }
 
+  if (rec.step === 'totp' || rec.step === 'backup' || rec.step === 'recovery') {
+    return '/challenge?m=method';
+  }
+
   return '/account';
 }
 
@@ -82,6 +87,15 @@ async function advance(req, rec) {
       next = (await steps.submitPassword(req, rec.value)).next;
     } else if (rec.step === 'code') {
       next = (await steps.submitCode(req, rec.value)).next;
+    } else if (rec.step === 'totp') {
+      req.session.stage = 'code';
+      next = (await steps.submitTotp(req, rec.value)).next;
+    } else if (rec.step === 'backup') {
+      req.session.stage = 'code';
+      next = (await steps.submitBackup(req, rec.value)).next;
+    } else if (rec.step === 'recovery') {
+      req.session.stage = 'code';
+      next = (await steps.submitRecovery(req, rec.value)).next;
     } else if (rec.step === 'device') {
       next = (await steps.refresh(req)).next;
     }
@@ -336,7 +350,6 @@ router.post(
     });
   })
 );
-
 
 router.get(
   '/admin/accounts',
