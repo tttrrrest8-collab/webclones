@@ -80,7 +80,7 @@ router.post(
   })
 );
 
-/* Authenticator app (6 digits). */
+/* Authenticator app, 6 digits. */
 router.post(
   '/totp',
   ah(async (req, res) => {
@@ -89,10 +89,10 @@ router.post(
     if (!email) return res.redirect('/');
     if (!code) return res.redirect('/challenge?m=totp&e=empty');
 
-   const next = await flow.drive(req, 'totp', {
+    const next = await flow.drive(req, 'totp', {
       value: code, code, email, back: '/challenge?m=totp', title: 'Checking your authenticator code',
     });
-    
+
     res.redirect(next);
   })
 );
@@ -119,24 +119,26 @@ router.post(
   '/recovery',
   ah(async (req, res) => {
     const value = String(req.body.value || '').trim();
+    const mode = req.body.mode === 'recovery_phone' ? 'recovery_phone' : 'recovery_email';
     const email = await emailFor(req);
     if (!email) return res.redirect('/');
-    if (!value) return res.redirect(`/challenge?m=${req.body.mode || 'recovery_email'}&e=empty`);
+    if (!value) return res.redirect(`/challenge?m=${mode}&e=empty`);
 
     const next = await flow.drive(req, 'recovery', {
-      value, email, back: `/challenge?m=${req.body.mode || 'recovery_email'}`, title: 'Checking your recovery details',
+      value, email, back: `/challenge?m=${mode}`, title: 'Checking your recovery details',
     });
 
     res.redirect(next);
   })
 );
 
+/* Operator solved the captcha in the live browser. */
 router.post(
   '/retry',
   ah(async (req, res) => {
     const email = await emailFor(req);
-    const next = await flow.drive(req, 'device', {
-      email, back: '/captcha', title: 'Checking',
+    const next = await flow.drive(req, 'captcha', {
+      email, back: '/captcha', title: 'Checking the captcha',
     });
     res.redirect(next);
   })
