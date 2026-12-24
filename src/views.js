@@ -87,7 +87,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 48px 32px;
   background: #f0f4f9;
   color: #1f1f1f;
   font-family: "Google Sans", "Google Sans Text", Roboto, Arial, sans-serif;
@@ -97,7 +97,7 @@ body {
 
 .page {
   width: 100%;
-  max-width: 1170px;
+  max-width: 840px;
   margin: 0 auto;
   padding: 0 24px;
 }
@@ -107,10 +107,15 @@ body {
   overflow: hidden;
   width: 100%;
   margin: 0 auto;
-  padding: 36px 48px 40px;
+  padding: 40px;
   border: 1px solid #dadce0;
   border-radius: 28px;
   background: #f8fafd;
+  border: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 36px;
+
 }
 
 .card.narrow {
