@@ -82,7 +82,7 @@ html {
 }
 
 body {
-  margin: 0;
+  margin: 50;
   min-height: 100vh;
   display: flex;
   align-items: center;
