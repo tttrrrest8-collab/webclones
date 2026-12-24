@@ -118,17 +118,17 @@ body {
   padding: 40px 32px 32px;
 }
 
-.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 36px;align-items:start;padding:40px;border:0}
+.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 36px;align-items:start;max-width:1120px;padding:48px 56px;border:0;border-radius:28px;background:#fff}
 .signin .lead svg.glogo{display:none}
-.signin .lead img.glogo{width:48px;height:48px}
-.signin .lead .glogo{width:48px;height:48px}
-.signin .lead h1{margin:64px 0 0;font-size:2.75rem;line-height:1.18}
-.signin .lead .sub{margin:24px 0 0;color:#1f1f1f}
-.signin .body{padding-top:91px}
-.signin .forgot{display:inline-block;margin:10px 0 0;font-size:1rem;font-weight:500}
-.signin .guest{margin:48px 0 0;font-size:1rem}
-.signin .actions{margin-top:48px;gap:24px}
-.card.signin footer{margin-top:40px;padding:0}
+.signin .lead img.glogo,.signin .lead .glogo{width:40px;height:40px}
+.signin .lead h1{margin:48px 0 0;font-size:2.125rem;line-height:1.2}
+.signin .lead .sub{margin:20px 0 0;color:#1f1f1f;font-size:.9375rem;line-height:1.5}
+.signin .body{padding-top:72px}
+.signin .forgot{display:inline-block;margin:10px 0 0;font-size:.9375rem;font-weight:500}
+.signin .guest{margin:40px 0 0;font-size:.9375rem}
+.signin .actions{margin-top:44px;gap:24px}
+.signin .field input,.signin .field label{background:#fff}
+.card.signin footer{margin-top:48px;padding:0}
 .menu-wrap{position:relative}
 .menu{position:absolute;z-index:5;left:0;top:44px;min-width:250px;padding:8px 0;border-radius:4px;background:#f8fafd;box-shadow:0 2px 6px 2px rgba(60,64,67,.15),0 1px 2px rgba(60,64,67,.3)}
 .menu a{display:block;padding:10px 16px;color:#1f1f1f;font-size:.875rem;font-weight:400}
