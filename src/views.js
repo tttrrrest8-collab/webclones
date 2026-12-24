@@ -99,7 +99,7 @@ body {
   width: 100%;
   max-width: 840px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 40px;
 }
 
 .card {
@@ -123,7 +123,7 @@ body {
   padding: 40px 32px 32px;
 }
 
-.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 120px;align-items:start;max-width:1080px;padding:40px 48px;border:0;border-radius:28px;background:#fff}
+.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 120px;align-items:start;max-width:1080px;padding:32px 24px;border:0;border-radius:28px;background:#fff}
 .signin .lead svg.glogo{display:none}
 .signin .lead img.glogo{width:40px;height:40px}
 .signin .lead .glogo{width:40px;height:40px}
@@ -141,7 +141,7 @@ body {
 .menu a:hover{background:#f0f4f9;text-decoration:none}
 .menu[hidden]{display:none}
 @media(max-width:700px){
-.card.signin{grid-template-columns:1fr;padding:32px 24px}
+.card.signin{grid-template-columns:1fr;padding:40px}
 .signin .lead h1{margin-top:36px;font-size:1.75rem}
 .signin .body{padding-top:12px}
 .signin .guest{margin-top:32px}
