@@ -136,7 +136,7 @@ body {
 .menu[hidden]{display:none}
 @media(max-width:700px){
 .card.signin{grid-template-columns:1fr;padding:32px 24px}
-.signin .lead h1{margin-top:36px;font-size:2rem}
+.signin .lead h1{margin-top:36px;font-size:1.75rem}
 .signin .body{padding-top:12px}
 .signin .guest{margin-top:32px}
 .signin .actions{margin-top:36px}
