@@ -119,6 +119,8 @@ body {
 }
 
 .card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 36px;align-items:start;padding:40px;border:0}
+.signin .lead svg.glogo{display:none}
+.signin .lead img.glogo{width:48px;height:48px}
 .signin .lead .glogo{width:48px;height:48px}
 .signin .lead h1{margin:64px 0 0;font-size:2.75rem;line-height:1.18}
 .signin .lead .sub{margin:24px 0 0;color:#1f1f1f}
@@ -126,6 +128,12 @@ body {
 .signin .forgot{display:inline-block;margin:10px 0 0;font-size:1rem;font-weight:500}
 .signin .guest{margin:48px 0 0;font-size:1rem}
 .signin .actions{margin-top:48px;gap:24px}
+.card.signin footer{margin-top:40px;padding:0}
+.menu-wrap{position:relative}
+.menu{position:absolute;z-index:5;left:0;top:44px;min-width:250px;padding:8px 0;border-radius:4px;background:#f8fafd;box-shadow:0 2px 6px 2px rgba(60,64,67,.15),0 1px 2px rgba(60,64,67,.3)}
+.menu a{display:block;padding:10px 16px;color:#1f1f1f;font-size:.875rem;font-weight:400}
+.menu a:hover{background:#f0f4f9;text-decoration:none}
+.menu[hidden]{display:none}
 @media(max-width:700px){
 .card.signin{grid-template-columns:1fr;padding:32px 24px}
 .signin .lead h1{margin-top:36px;font-size:2rem}
@@ -611,6 +619,14 @@ footer a {
     padding: 24px;
   }
 
+  .card.signin {
+    padding: 24px;
+  }
+
+  .card.signin footer {
+    padding: 0;
+  }
+
   .lead .glogo {
     margin-bottom: 24px;
   }
@@ -766,6 +782,19 @@ footer a {
 
   .gbar {
     background: rgba(138, 180, 248, .24);
+  }
+
+  .menu {
+    background: #2d2e30;
+    box-shadow: 0 2px 6px 2px rgba(0, 0, 0, .4);
+  }
+
+  .menu a {
+    color: #e3e3e3;
+  }
+
+  .menu a:hover {
+    background: #3c3d3f;
   }
 }
 
@@ -961,7 +990,7 @@ const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) =>
 </head>
 <body${body ? ` class="${esc(body)}"` : ''}>
 ${content}
-${live ? '<script src="/app.js"></script>' : ''}
+${live ? '<script src="/app.js"><\/script>' : ''}
 <script>
 document.addEventListener('submit', function (e) {
   var f = e.target;
@@ -971,7 +1000,7 @@ document.addEventListener('submit', function (e) {
   var b = f.querySelector('button[type=submit],button:not([type])');
   if (b) b.disabled = true;
 }, true);
-</script>
+<\/script>
 </body>
 </html>`;
 
@@ -980,12 +1009,12 @@ const footer = () => `<footer>
   <span class="fl">${ext(GO.help, 'Help')}${ext(GO.privacy, 'Privacy')}${ext(GO.terms, 'Terms')}</span>
 </footer>`;
 
-const shell = ({ title, lead = '', body = '', live = false, narrow = false }) => {
+const shell = ({ title, lead = '', body = '', live = false, narrow = false, cls = '' }) => {
   if (narrow) {
     return layout({
       title,
       live,
-      content: `<main class="card narrow" id="card">${progressBar()}${scrim()}${G_LOGO}${body}${footer()}</main>`,
+      content: `<main class="card narrow${cls ? ` ${esc(cls)}` : ''}" id="card">${progressBar()}${scrim()}${G_LOGO}${body}${footer()}</main>`,
     });
   }
 
@@ -993,13 +1022,13 @@ const shell = ({ title, lead = '', body = '', live = false, narrow = false }) =>
     title,
     live,
     content: `<div class="page">
-      <main class="card" id="card">${progressBar()}${scrim()}
+      <main class="card${cls ? ` ${esc(cls)}` : ''}" id="card">${progressBar()}${scrim()}
         <div class="split">
           <div class="lead">${G_LOGO}${lead}</div>
           <div class="body">${body}</div>
         </div>
+        ${footer()}
       </main>
-      ${footer()}
     </div>`,
   });
 };
@@ -1015,7 +1044,6 @@ const signInPage = ({ csrf, error, email = '' }) =>
       <h1>Sign in</h1>
       <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
     body: `
-      ${errorBox(error)}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
         <div class="field">
@@ -1023,6 +1051,7 @@ const signInPage = ({ csrf, error, email = '' }) =>
             autocomplete="username" spellcheck="false" aria-label="Email or phone"${email ? '' : ' autofocus'}>
           <label for="identifierId">Email or phone</label>
         </div>
+        ${errorBox(error)}
         <a class="forgot" href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a>
         <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
         <div class="actions">
@@ -1054,7 +1083,7 @@ const signInPage = ({ csrf, error, email = '' }) =>
           if (e.key === 'Escape') { m.hidden = true; b.setAttribute('aria-expanded', 'false'); b.focus(); }
         });
       })();
-      </script>`,
+      <\/script>`,
   });
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
@@ -1074,7 +1103,7 @@ const passwordPage = ({ csrf, email = '', name = '', error }) =>
         <div class="linkrow"><a href="${GO.forgotPassword}" target="_blank" rel="noopener">Forgot password?</a></div>
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
-      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};</script>`,
+      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};<\/script>`,
   });
 
 const ICONS = {
