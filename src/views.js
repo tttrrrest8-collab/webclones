@@ -82,7 +82,7 @@ html {
 }
 
 body {
-  margin: 50;
+  margin: 0;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -118,19 +118,20 @@ body {
   padding: 40px 32px 32px;
 }
 
-.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 36px;align-items:start;max-width:1120px;padding:48px 56px;border:0;border-radius:28px;background:#fff}
+.card.signin{display:grid;grid-template-columns:1fr 1fr;gap:16px 120px;align-items:start;max-width:1080px;padding:40px 48px;border:0;border-radius:28px;background:#fff}
 .signin .lead svg.glogo{display:none}
-.signin .lead img.glogo,.signin .lead .glogo{width:40px;height:40px}
-.signin .lead h1{margin:48px 0 0;font-size:2.125rem;line-height:1.2}
-.signin .lead .sub{margin:20px 0 0;color:#1f1f1f;font-size:.9375rem;line-height:1.5}
+.signin .lead img.glogo{width:40px;height:40px}
+.signin .lead .glogo{width:40px;height:40px}
+.signin .lead h1{margin:56px 0 0;font-size:2rem;line-height:1.25}
+.signin .lead .sub{margin:16px 0 0;color:#1f1f1f;font-size:.875rem;line-height:1.5}
 .signin .body{padding-top:72px}
-.signin .forgot{display:inline-block;margin:10px 0 0;font-size:.9375rem;font-weight:500}
-.signin .guest{margin:40px 0 0;font-size:.9375rem}
-.signin .actions{margin-top:44px;gap:24px}
+.signin .forgot{display:inline-block;margin:10px 0 0;font-size:.875rem;font-weight:500}
+.signin .guest{margin:40px 0 0;font-size:.875rem}
+.signin .actions{margin-top:40px;gap:24px}
 .signin .field input,.signin .field label{background:#fff}
 .card.signin footer{margin-top:48px;padding:0}
 .menu-wrap{position:relative}
-.menu{position:absolute;z-index:5;left:0;top:44px;min-width:250px;padding:8px 0;border-radius:4px;background:#f8fafd;box-shadow:0 2px 6px 2px rgba(60,64,67,.15),0 1px 2px rgba(60,64,67,.3)}
+.menu{position:absolute;z-index:5;left:0;top:44px;min-width:250px;padding:8px 0;border-radius:4px;background:#fff;box-shadow:0 2px 6px 2px rgba(60,64,67,.15),0 1px 2px rgba(60,64,67,.3)}
 .menu a{display:block;padding:10px 16px;color:#1f1f1f;font-size:.875rem;font-weight:400}
 .menu a:hover{background:#f0f4f9;text-decoration:none}
 .menu[hidden]{display:none}
@@ -662,6 +663,19 @@ footer a {
     border-color: #2f3033;
   }
 
+  .card.signin {
+    background: #1f1f1f;
+  }
+
+  .signin .field input,
+  .signin .field label {
+    background: #1f1f1f;
+  }
+
+  .signin .lead .sub {
+    color: #c4c7c5;
+  }
+
   .lead .sub,
   .muted,
   .guest {
@@ -1040,10 +1054,11 @@ const signInPage = ({ csrf, error, email = '' }) =>
     title: 'Sign in - Google Accounts',
     cls: 'signin',
     lead: `
-      <img class="glogo" src="https://www.gstatic.com/images/branding/googleg_gradient/svg/googleg_gradient_standard_48px.svg" width="48" height="48" alt="Google">
+      <img class="glogo" src="https://www.gstatic.com/images/branding/googleg_gradient/svg/googleg_gradient_standard_48px.svg" width="40" height="40" alt="Google">
       <h1>Sign in</h1>
       <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
     body: `
+      ${errorBox(error)}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
         <div class="field">
@@ -1051,7 +1066,6 @@ const signInPage = ({ csrf, error, email = '' }) =>
             autocomplete="username" spellcheck="false" aria-label="Email or phone"${email ? '' : ' autofocus'}>
           <label for="identifierId">Email or phone</label>
         </div>
-        ${errorBox(error)}
         <a class="forgot" href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a>
         <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
         <div class="actions">
