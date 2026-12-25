@@ -127,7 +127,12 @@ body {
 /* ------------------------------------------- sign-in, from the reference */
 
 .card.signin {
+  display: block;
   min-height: 0;
+  padding: 40px;
+}
+
+.card.signin .split {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px 36px;
@@ -179,10 +184,29 @@ body {
 
 @media (max-width: 700px) {
   .card.signin {
-    grid-template-columns: 1fr;
     padding: 32px 24px;
   }
 
+  .card.signin .split {
+    grid-template-columns: 1fr;
+  }
+
+  .signin .lead h1 {
+    margin-top: 36px;
+  }
+
+  .signin .body {
+    padding-top: 12px;
+  }
+
+  .signin .guest {
+    margin-top: 32px;
+  }
+
+  .signin .actions {
+    margin-top: 36px;
+  }
+}
   .signin .lead h1 {
     margin-top: 36px;
   }
