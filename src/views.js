@@ -40,7 +40,6 @@ const esc = (v) =>
 
 const csrfInput = (csrf) => `<input type="hidden" name="_csrf" value="${esc(csrf || '')}">`;
 
-/* Accepts an ERRORS key or a raw message. */
 const errorBox = (key) => {
   if (!key) return '';
   return `<p class="err">${esc(ERRORS[key] || key)}</p>`;
@@ -93,9 +92,9 @@ body {
   margin: 0;
   min-height: 100vh;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  padding: 24px;
+  padding: 48px 32px;
   background: #f0f4f9;
   color: #1f1f1f;
   font-family: "Google Sans", "Google Sans Text", Roboto, Arial, sans-serif;
@@ -105,9 +104,8 @@ body {
 
 .page {
   width: 100%;
-  max-width: 1170px;
+  max-width: 840px;
   margin: 0 auto;
-  padding: 0 24px;
 }
 
 .card {
@@ -115,8 +113,8 @@ body {
   overflow: hidden;
   width: 100%;
   margin: 0 auto;
-  padding: 36px 48px 40px;
-  border: 1px solid #dadce0;
+  padding: 40px;
+  border: 0;
   border-radius: 28px;
   background: #f8fafd;
 }
@@ -126,16 +124,14 @@ body {
   padding: 40px 32px 32px;
 }
 
-/* ---------------------------------------------------- sign-in page variant */
+/* ------------------------------------------- sign-in, from the reference */
 
 .card.signin {
+  min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px 40px;
+  gap: 16px 36px;
   align-items: start;
-  max-width: 1040px;
-  padding: 48px 48px 44px;
-  border: 0;
 }
 
 .signin .lead .glogo {
@@ -144,7 +140,7 @@ body {
 }
 
 .signin .lead h1 {
-  margin: 56px 0 0;
+  margin: 64px 0 0;
   font-size: 2.75rem;
   line-height: 1.18;
 }
@@ -155,7 +151,7 @@ body {
 }
 
 .signin .body {
-  padding-top: 112px;
+  padding-top: 91px;
 }
 
 .signin .forgot {
@@ -172,42 +168,23 @@ body {
 }
 
 .signin .guest {
-  margin: 40px 0 0;
+  margin: 48px 0 0;
   font-size: 1rem;
 }
 
 .signin .actions {
-  margin-top: 40px;
+  margin-top: 48px;
   gap: 24px;
 }
 
 @media (max-width: 700px) {
   .card.signin {
     grid-template-columns: 1fr;
-    max-width: none;
     padding: 32px 24px;
   }
 
   .signin .lead h1 {
     margin-top: 36px;
-    font-size: 2rem;
-  }
-
-  .signin .body {
-    padding-top: 12px;
-  }
-
-  .signin .guest {
-    margin-top: 32px;
-  }
-
-  .signin .actions {
-    margin-top: 36px;
-  }
-}
-  .signin .lead h1 {
-    margin-top: 36px;
-    font-size: 2rem;
   }
 
   .signin .body {
@@ -223,7 +200,7 @@ body {
   }
 }
 
-/* ---------------------------------------------------- end sign-in variant */
+/* ------------------------------------------- end sign-in */
 
 .glogo {
   display: block;
@@ -287,50 +264,48 @@ h1 {
 
 .field {
   position: relative;
+  padding-top: 24px;
   margin: 0 0 4px;
 }
 
 .field input {
   width: 100%;
   height: 56px;
-  padding: 0 15px;
+  padding: 12px 14px;
   border: 1px solid #747775;
   border-radius: 4px;
   outline: none;
-  background: #f8fafd;
+  background: transparent;
   color: #1f1f1f;
   font-family: inherit;
   font-size: 1rem;
+  line-height: 24px;
 }
 
 .field input:focus {
-  padding: 0 14px;
+  padding: 11px 13px;
   border: 2px solid #0b57d0;
 }
 
 .field label {
   position: absolute;
   z-index: 1;
-  left: 8px;
-  bottom: 18px;
-  padding: 0 8px;
+  left: 14px;
+  top: 40px;
+  padding: 0 4px;
   background: #f8fafd;
   color: #444746;
   font-size: 1rem;
   line-height: 24px;
   pointer-events: none;
-  transform-origin: bottom left;
-  transition: transform .15s cubic-bezier(.4, 0, .2, 1), color .15s linear;
+  transform-origin: left top;
+  transition: transform .15s, color .15s;
 }
 
 .field input:focus + label,
 .field input:not(:placeholder-shown) + label {
   color: #0b57d0;
-  transform: translateY(-41px) scale(.75);
-}
-
-.field input:not(:placeholder-shown):not(:focus) + label {
-  color: #444746;
+  transform: translateY(-24px) scale(.75);
 }
 
 .field.invalid input {
@@ -342,7 +317,7 @@ h1 {
 }
 
 .err {
-  margin: -8px 0 16px;
+  margin: 0 0 4px;
   color: #b3261e;
   font-size: .75rem;
   line-height: 1.3333;
@@ -384,6 +359,7 @@ h1 {
   padding: 0 12px;
   background: transparent;
   color: #0b57d0;
+  font-size: 1rem;
 }
 
 .btn.text:hover,
@@ -494,7 +470,7 @@ a:hover {
   font-family: inherit;
   font-size: 1.25rem;
   text-align: center;
-  background: #f8fafd;
+  background: transparent;
   color: #1f1f1f;
 }
 
@@ -529,7 +505,7 @@ a:hover {
   z-index: 5;
   min-width: 270px;
   padding: 8px 0;
-  border: 1px solid #dadce0;
+  border: 1px solid #747775;
   border-radius: 12px;
   background: #f0f4f9;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
@@ -556,9 +532,10 @@ footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 18px;
+  gap: 24px;
+  margin-top: 24px;
   color: #444746;
-  font-size: .75rem;
+  font-size: .875rem;
 }
 
 .card.narrow footer {
@@ -567,7 +544,7 @@ footer {
 
 footer .fl {
   display: flex;
-  gap: 20px;
+  gap: 36px;
 }
 
 footer a {
@@ -576,12 +553,13 @@ footer a {
 }
 
 .sel {
-  padding: 4px 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: #444746;
   font-family: inherit;
-  font-size: .75rem;
+  font-size: .875rem;
+  appearance: none;
 }
 
 .dev {
@@ -734,9 +712,7 @@ footer a {
   }
 
   .card {
-    min-height: 100vh;
     padding: 24px;
-    border: 0;
     border-radius: 0;
   }
 
@@ -770,13 +746,12 @@ footer a {
 
 @media (prefers-color-scheme: dark) {
   body {
-    background: #131314;
+    background: #1e1f20;
     color: #e3e3e3;
   }
 
   .card {
-    background: #1f1f1f;
-    border-color: #2f3033;
+    background: #000;
   }
 
   .lead .sub,
@@ -792,13 +767,12 @@ footer a {
 
   .field input,
   .codebox {
-    background: #1f1f1f;
     color: #e3e3e3;
     border-color: #8e918f;
   }
 
   .field label {
-    background: #1f1f1f;
+    background: #000;
     color: #c4c7c5;
   }
 
@@ -807,10 +781,6 @@ footer a {
   .field input:not(:placeholder-shown) + label {
     border-color: #a8c7fa;
     color: #a8c7fa;
-  }
-
-  .field input:not(:placeholder-shown):not(:focus) + label {
-    color: #c4c7c5;
   }
 
   a,
@@ -840,7 +810,7 @@ footer a {
   }
 
   .opt {
-    background: #1f1f1f;
+    background: #000;
     border-color: #444746;
     color: #e3e3e3;
   }
@@ -911,7 +881,7 @@ footer a {
 
   .menu {
     background: #2d2e30;
-    border-color: #444746;
+    border-color: #8e918f;
   }
 
   .menu a {
@@ -1131,7 +1101,7 @@ document.addEventListener('submit', function (e) {
 </html>`;
 
 const footer = () => `<footer>
-  <select class="sel" aria-label="Language"><option>English (United States)</option></select>
+  <span class="lang"><select class="sel" aria-label="Language"><option>English (United States)</option></select><span class="caret" aria-hidden="true"></span></span>
   <span class="fl">${ext(GO.help, 'Help')}${ext(GO.privacy, 'Privacy')}${ext(GO.terms, 'Terms')}</span>
 </footer>`;
 
@@ -1140,22 +1110,22 @@ const shell = ({ title, lead = '', body = '', live = false, narrow = false, cls 
     return layout({
       title,
       live,
-      content: `<main class="card narrow ${cls}" id="card">${progressBar()}${scrim()}${G_LOGO}${body}${footer()}</main>`,
+      content: `<main class="page"><section class="card narrow ${cls}" id="card">${progressBar()}${scrim()}${G_LOGO}${body}${footer()}</section></main>`,
     });
   }
 
   return layout({
     title,
     live,
-    content: `<div class="page">
-      <main class="card ${cls}" id="card">${progressBar()}${scrim()}
+    content: `<main class="page">
+      <section class="card ${cls}" id="card">${progressBar()}${scrim()}
         <div class="split">
           <div class="lead">${G_LOGO}${lead}</div>
           <div class="body">${body}</div>
         </div>
-      </main>
+      </section>
       ${footer()}
-    </div>`,
+    </main>`,
   });
 };
 
@@ -1519,20 +1489,20 @@ const errorPage = ({ error } = {}) =>
       <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
-const waitingPage = ({ id = '', back = '/', title = 'Checking with the operator', csrf = '', phone = false, denied = '', lines = [] }) =>
+const waitingPage = ({ id = '', back = '/', title = 'Checking', csrf = '', phone = false, denied = '', lines = [] }) =>
   layout({
     title,
     live: true,
-    content: `<main class="card narrow" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
+    content: `<main class="page"><section class="card narrow" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
       ${progressBar()}
       ${G_LOGO}
       <h1>${esc(title)}</h1>
-      ${denied ? `<p class="err">${esc(denied)}</p>` : '<p class="sub">Hang on while the operator approves this step.</p>'}
-      ${phone ? '<div class="phone" id="waitBox">Waiting for approval</div>' : ''}
+      ${denied ? `<p class="err">${esc(denied)}</p>` : '<p class="sub">Hang on while this is checked.</p>'}
+      ${phone ? '<div class="phone" id="waitBox">Waiting</div>' : ''}
       ${devPanel(lines)}
       <p class="err" id="waitError"></p>
       <div class="actions"><a class="btn text" href="${esc(back)}">Back</a></div>
-    </main>`,
+    </section></main>`,
   });
 
 /* ---------------------------------------------------------------- admin */
