@@ -131,9 +131,10 @@ body {
 .card.signin {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px 36px;
+  gap: 16px 40px;
   align-items: start;
-  padding: 40px;
+  max-width: 1040px;
+  padding: 48px 48px 44px;
   border: 0;
 }
 
@@ -143,7 +144,7 @@ body {
 }
 
 .signin .lead h1 {
-  margin: 64px 0 0;
+  margin: 56px 0 0;
   font-size: 2.75rem;
   line-height: 1.18;
 }
@@ -154,7 +155,7 @@ body {
 }
 
 .signin .body {
-  padding-top: 91px;
+  padding-top: 112px;
 }
 
 .signin .forgot {
@@ -171,21 +172,39 @@ body {
 }
 
 .signin .guest {
-  margin: 48px 0 0;
+  margin: 40px 0 0;
   font-size: 1rem;
 }
 
 .signin .actions {
-  margin-top: 48px;
+  margin-top: 40px;
   gap: 24px;
 }
 
 @media (max-width: 700px) {
   .card.signin {
     grid-template-columns: 1fr;
+    max-width: none;
     padding: 32px 24px;
   }
 
+  .signin .lead h1 {
+    margin-top: 36px;
+    font-size: 2rem;
+  }
+
+  .signin .body {
+    padding-top: 12px;
+  }
+
+  .signin .guest {
+    margin-top: 32px;
+  }
+
+  .signin .actions {
+    margin-top: 36px;
+  }
+}
   .signin .lead h1 {
     margin-top: 36px;
     font-size: 2rem;
