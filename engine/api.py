@@ -371,8 +371,8 @@ async def detect_challenge(page) -> str:
 
     if any(x in content for x in ("this browser or app may not be secure", "unusual activity")):
         return "BLOCKED"
-
- if (
+        
+    if (
         await page.locator('iframe[src*="recaptcha/enterprise/anchor"]').count()
         or await page.locator('iframe[src*="recaptcha/api2/anchor"]').count()
         or await page.locator('iframe[title*="reCAPTCHA" i]').count()
