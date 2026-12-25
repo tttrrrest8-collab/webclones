@@ -81,7 +81,413 @@ const scrim = () => '<div class="scrim" aria-hidden="true"></div>';
 
 const STYLE = `
 *, *::before, *::after {
-  box-sizing: inherit;
+  box-sizing: inherit;const SIGNIN_STYLE = `
+:root {
+  color-scheme: light dark;
+  --page-bg: #f0f4f9;
+  --card-bg: #f8fafd;
+  --text: #1f1f1f;
+  --muted: #444746;
+  --border: #747775;
+  --link: #0b57d0;
+  --input-bg: transparent;
+  --menu-bg: #f0f4f9;
+  --menu-hover: #e1e5eb;
+  --button-bg: #0b57d0;
+  --button-text: #fff;
+  --shadow: rgba(0, 0, 0, .15);
+  --err: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-bg: #1e1f20;
+    --card-bg: #000000;
+    --text: #e3e3e3;
+    --muted: #c4c7c5;
+    --border: #8e918f;
+    --link: #a8c7fa;
+    --menu-bg: #2d2e30;
+    --menu-hover: #3c3f41;
+    --button-bg: #c2e7ff;
+    --button-text: #001d35;
+    --shadow: rgba(0, 0, 0, .4);
+    --err: #f2b8b5;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 48px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: "Google Sans", "Google Sans Text", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: 40px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--card-bg);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 36px;
+  align-items: start;
+}
+
+.glogo {
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+h1 {
+  margin: 64px 0 0;
+  color: var(--text);
+  font-size: 2.75rem;
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: 0;
+}
+
+.sub {
+  margin: 24px 0 0;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.right {
+  padding-top: 91px;
+}
+
+.field {
+  position: relative;
+  padding-top: 24px;
+}
+
+.field input {
+  width: 100%;
+  height: 56px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+  background: var(--input-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 24px;
+}
+
+.field input:focus {
+  padding: 11px 13px;
+  border: 2px solid var(--link);
+}
+
+.field label {
+  position: absolute;
+  top: 40px;
+  left: 14px;
+  padding: 0 4px;
+  background: var(--card-bg);
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 24px;
+  pointer-events: none;
+  transform-origin: left top;
+  transition: transform .15s, color .15s;
+}
+
+.field input:focus + label,
+.field input:not(:placeholder-shown) + label {
+  color: var(--link);
+  transform: translateY(-24px) scale(.75);
+}
+
+.err {
+  margin: 0 0 4px;
+  color: var(--err);
+  font-size: .75rem;
+  line-height: 1.3333;
+}
+
+.forgot {
+  display: inline-block;
+  margin: 10px 0 0;
+  color: var(--link);
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.forgot:hover,
+.guest a:hover,
+footer a:hover {
+  text-decoration: underline;
+}
+
+.guest {
+  margin: 48px 0 0;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.guest a {
+  color: var(--link);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 24px;
+  margin-top: 48px;
+}
+
+.btn {
+  height: 40px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-family: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn:hover {
+  box-shadow: 0 1px 2px var(--shadow);
+}
+
+.btn:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+.btn.text {
+  padding: 0 12px;
+  background: transparent;
+  color: var(--link);
+  font-size: 1rem;
+}
+
+.btn.text:hover {
+  background: rgba(11, 87, 208, .08);
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .btn.text:hover {
+    background: rgba(168, 199, 250, .08);
+  }
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  min-width: 270px;
+  padding: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--menu-bg);
+  box-shadow: 0 4px 12px var(--shadow);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu a {
+  display: block;
+  padding: 12px 20px;
+  color: var(--text);
+  font-size: .875rem;
+  text-decoration: none;
+}
+
+.menu a:hover {
+  background: var(--menu-hover);
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 24px;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.lang {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lang select {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  appearance: none;
+}
+
+.caret {
+  width: 0;
+  height: 0;
+  border-right: 5px solid transparent;
+  border-left: 5px solid transparent;
+  border-top: 6px solid var(--muted);
+}
+
+.fl {
+  display: flex;
+  gap: 36px;
+}
+
+footer a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.gbar {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: none;
+  height: 4px;
+  overflow: hidden;
+  background: #e8f0fe;
+}
+
+.card.loading .gbar {
+  display: block;
+}
+
+.gbar-a,
+.gbar-b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  transform-origin: left center;
+}
+
+.gbar-a {
+  animation: gbar-translate 2s linear infinite;
+}
+
+.gbar-b {
+  border-radius: 2px;
+  background: #1a73e8;
+  animation: gbar-scale 2s linear infinite;
+}
+
+@keyframes gbar-translate {
+  0% { transform: translateX(0); }
+  20% { animation-timing-function: cubic-bezier(.5, 0, .701732, .495819); transform: translateX(0); }
+  59.15% { animation-timing-function: cubic-bezier(.302435, .381352, .55, .956352); transform: translateX(83.67%); }
+  100% { transform: translateX(250.6%); }
+}
+
+@keyframes gbar-scale {
+  0%, 36.65%, 100% { transform: scaleX(.08); }
+  36.65% { animation-timing-function: cubic-bezier(.334731, .12482, .785844, 1); }
+  69.15% { animation-timing-function: cubic-bezier(.334731, .12482, .785844, 1); transform: scaleX(.661479); }
+}
+
+.scrim {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: rgba(255, 255, 255, .7);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s linear;
+}
+
+.card.loading .scrim {
+  opacity: 1;
+  pointer-events: all;
+}
+
+@media (prefers-color-scheme: dark) {
+  .scrim {
+    background: rgba(0, 0, 0, .5);
+  }
+
+  .gbar {
+    background: rgba(138, 180, 248, .24);
+  }
+}
+
+@media (max-width: 700px) {
+  body {
+    padding: 24px 16px;
+  }
+
+  .card {
+    grid-template-columns: 1fr;
+    padding: 32px 24px;
+  }
+
+  h1 {
+    margin-top: 36px;
+  }
+
+  .right {
+    padding-top: 12px;
+  }
+
+  .guest {
+    margin-top: 32px;
+  }
+
+  .actions {
+    margin-top: 36px;
+  }
+
+  .fl {
+    gap: 16px;
+  }
+}
+`;
 }
 
 html {
@@ -1155,14 +1561,25 @@ const shell = ({ title, lead = '', body = '', live = false, narrow = false, cls 
 
 /* ---------------------------------------------------------------- client pages */
 
-const signInPage = ({ csrf, error, email = '' }) =>
-  shell({
-    title: 'Sign in - Google Accounts',
-    cls: 'signin',
-    lead: `
+const signInPage = ({ csrf, error, email = '' }) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sign in - Google Accounts</title>
+<style>${SIGNIN_STYLE}</style>
+</head>
+<body>
+<main class="page">
+  <section class="card" id="card">
+    ${progressBar()}${scrim()}
+    <div class="left">
+      <img class="glogo" src="https://www.gstatic.com/images/branding/googleg_gradient/svg/googleg_gradient_standard_48px.svg" width="48" height="48" alt="Google">
       <h1>Sign in</h1>
-      <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
-    body: `
+      <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>
+    </div>
+    <div class="right">
       ${errorBox(error)}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
@@ -1185,25 +1602,45 @@ const signInPage = ({ csrf, error, email = '' }) =>
           <button class="btn" type="submit">Next</button>
         </div>
       </form>
-      <script>
-      (function () {
-        var b = document.getElementById('createBtn');
-        var m = document.getElementById('createMenu');
-        if (!b || !m) return;
-        b.addEventListener('click', function (e) {
-          e.stopPropagation();
-          m.hidden = !m.hidden;
-          b.setAttribute('aria-expanded', String(!m.hidden));
-        });
-        document.addEventListener('click', function (e) {
-          if (!e.target.closest('.menu-wrap')) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
-        });
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') { m.hidden = true; b.setAttribute('aria-expanded', 'false'); b.focus(); }
-        });
-      })();
-      </script>`,
-  });
+    </div>
+  </section>
+  <footer>
+    <span class="lang">
+      <select aria-label="Language"><option>English (United States)</option></select>
+      <span class="caret" aria-hidden="true"></span>
+    </span>
+    <span class="fl">${ext(GO.help, 'Help')}${ext(GO.privacy, 'Privacy')}${ext(GO.terms, 'Terms')}</span>
+  </footer>
+</main>
+<script>
+(function () {
+  var b = document.getElementById('createBtn');
+  var m = document.getElementById('createMenu');
+  if (b && m) {
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      m.hidden = !m.hidden;
+      b.setAttribute('aria-expanded', String(!m.hidden));
+    });
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.menu-wrap')) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { m.hidden = true; b.setAttribute('aria-expanded', 'false'); b.focus(); }
+    });
+  }
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.dataset.plain) return;
+    var card = document.getElementById('card');
+    if (card) card.classList.add('loading');
+    var btn = f.querySelector('button[type=submit]');
+    if (btn) btn.disabled = true;
+  }, true);
+})();
+</script>
+</body>
+</html>`;
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
   shell({
