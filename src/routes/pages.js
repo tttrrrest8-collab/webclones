@@ -1,11 +1,10 @@
 'use strict';
 
-const express = require('express');
-const { one } = require('./db');
-const steps = require('./steps');
-const steer = require('./steer');
-const screens = require('./screens');
-const views = require('./views');
+const { one } = require('../db');
+const steps = require('../steps');
+const steer = require('../steer');
+const screens = require('../screens');
+const views = require('../views');
 
 const router = express.Router();
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
