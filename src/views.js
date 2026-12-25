@@ -8,6 +8,9 @@ const G_LOGO = `<svg class="glogo" viewBox="0 0 48 48" width="40" height="40" ar
 
 const GO = {
   create: 'https://accounts.google.com/SignUp',
+  createPersonal: 'https://accounts.google.com/SignUp',
+  createChild: 'https://accounts.google.com/SignUp?rr=child',
+  createWork: 'https://workspace.google.com/signup',
   help: 'https://support.google.com/accounts?hl=en',
   privacy: 'https://policies.google.com/privacy?hl=en',
   terms: 'https://policies.google.com/terms?hl=en',
@@ -20,24 +23,35 @@ const ERRORS = {
   empty: 'Enter an email or phone number',
   password: 'Wrong password. Try again or click Forgot password to reset it.',
   code: 'Wrong code. Try again.',
+  totp: 'Wrong code. Check your authenticator app and try again.',
+  backup: 'Wrong backup code. Try another one.',
+  recovery: 'That does not match the recovery details on this account.',
   weak: 'Use 8 characters or more for your password',
   taken: 'That email is already taken',
   db: 'Something went wrong. Try again.',
   nouser: "Couldn't find your Google Account",
   expired: 'Your session expired. Try again.',
+  blocked: 'This browser may not be secure.',
+  captcha: 'Google wants a captcha.',
 };
 
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const csrfInput = (csrf) => `<input type="hidden" name="_csrf" value="${esc(csrf || '')}">`;
-const errorBox = (key) => (key ? `<p class="err">${esc(ERRORS[key] || key)}</p>` : '');
+
+/* Accepts an ERRORS key or a raw message. */
+const errorBox = (key) => {
+  if (!key) return '';
+  return `<p class="err">${esc(ERRORS[key] || key)}</p>`;
+};
+
 const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
-const field = ({ name, label, type = 'text', value = '', autofocus = false }) => `
-  <div class="field">
-    <input id="f_${name}" name="${esc(name)}" type="${type}" value="${esc(value)}" placeholder=" " autocomplete="off" spellcheck="false"${autofocus ? ' autofocus' : ''}>
-    <label for="f_${name}">${esc(label)}</label>
+const field = ({ name, id = `f_${name}`, label, type = 'text', value = '', autocomplete = 'off', invalid = false, autofocus = false }) => `
+  <div class="field${invalid ? ' invalid' : ''}">
+    <input id="${esc(id)}" name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" placeholder=" " autocomplete="${esc(autocomplete)}" spellcheck="false"${autofocus ? ' autofocus' : ''}>
+    <label for="${esc(id)}">${esc(label)}</label>
   </div>`;
 
 const avatar = (email = '', name = '') => {
@@ -61,83 +75,1015 @@ const codeBoxes = (len = 6) => {
 const devPanel = (lines = []) =>
   lines.length ? `<div class="dev">${lines.filter(Boolean).map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : '';
 
+const progressBar = () =>
+  '<div class="gbar" id="gbar" role="progressbar" aria-label="Loading"><span class="gbar-a"><span class="gbar-b"></span></span></div>';
+
+const scrim = () => '<div class="scrim" aria-hidden="true"></div>';
+
 const STYLE = `
-*,*:before,*:after{box-sizing:inherit}
-html{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#1f1f1f;
-font-family:"Google Sans","Google Sans Text",Roboto,"Noto Sans Myanmar UI","Noto Sans Khmer",Arial,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
-.card{width:100%;max-width:448px;margin:24px auto;padding:48px 40px 36px;border:1px solid #dadce0;border-radius:28px;background:#fff}
-.glogo{display:block;margin:0 0 16px}
-h1{font-size:24px;font-weight:400;line-height:1.3333;margin:0 0 16px;letter-spacing:0}
-.sub{font-size:16px;line-height:1.5;margin:0 0 24px;color:#1f1f1f}
-.muted{font-size:14px;line-height:1.4286;color:#444746;margin:0 0 20px}
-.field{position:relative;margin:0 0 12px}
-.field input{width:100%;height:56px;padding:0 15px;border:1px solid #747775;border-radius:4px;font-size:16px;font-family:inherit;color:#1f1f1f;background:#fff;outline:none}
-.field label{position:absolute;left:8px;top:16px;z-index:1;padding:0 8px;background:#fff;color:#444746;font-size:16px;line-height:20px;pointer-events:none;transform-origin:left top;transition:transform .15s cubic-bezier(.4,0,.2,1),color .15s linear}
-.field input:focus{border:2px solid #0b57d0;padding:0 14px}
-.field input:focus+label,.field input:not(:placeholder-shown)+label{transform:translateY(-27px) scale(.75);color:#0b57d0}
-.field input:not(:placeholder-shown):not(:focus)+label{color:#444746}
-.err{color:#b3261e;font-size:12px;line-height:1.3333;margin:-8px 0 16px}
-.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:28px}
-.actions.end{justify-content:flex-end}
-.btn{height:40px;padding:0 24px;border-radius:20px;border:0;font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;background:#0b57d0;color:#fff;display:inline-flex;align-items:center;justify-content:center}
-.btn:hover{box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)}
-.btn.text{background:transparent;color:#0b57d0;padding:0 12px}
-.btn.text:hover,.btn.outline:hover{box-shadow:none;background:rgba(11,87,208,.08)}
-.btn.outline{background:#fff;color:#0b57d0;border:1px solid #747775}
-.btn.danger{background:#b3261e}
-a{color:#0b57d0;text-decoration:none;font-weight:500}
-a:hover{text-decoration:underline}
-.linkrow{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 8px}
-.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid #747775;border-radius:16px;padding:2px 12px 2px 2px;font-size:14px;margin:0 0 20px}
-.avatar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#0b57d0;color:#fff;font-size:13px;font-weight:500}
-.opt{display:flex;align-items:center;gap:12px;border:1px solid #dadce0;border-radius:8px;padding:14px 16px;margin:0 0 10px;color:#1f1f1f;font-size:15px;background:#fff;width:100%;text-align:left;font-family:inherit;cursor:pointer}
-.opt:hover{border-color:#747775;text-decoration:none;background:#f8fafd}
-.opt .ic{width:20px;height:20px;color:#444746;flex:none}
-.codeboxes{display:flex;gap:8px;margin:0 0 16px}
-.codebox{width:44px;height:56px;text-align:center;font-size:20px;border:1px solid #747775;border-radius:4px;outline:none;font-family:inherit}
-.codebox:focus{border:2px solid #0b57d0}
-.captcha{display:flex;justify-content:space-between;align-items:center;border:1px solid #dadce0;border-radius:4px;padding:8px 12px;font-size:12px;color:#444746;margin:0 0 16px}
-.cap-links a{font-weight:400}
-footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#444746;margin-top:36px}
-footer .fl{display:flex;gap:20px}
-footer a{font-weight:400;color:#444746}
-.sel{font-size:12px;color:#444746;border:0;background:transparent;font-family:inherit}
-.dev{margin-top:20px;padding:10px 12px;border-radius:8px;background:#f8fafd;border:1px solid #dadce0;font:12px/1.5 ui-monospace,Menlo,monospace;color:#444746;word-break:break-all}
-.center{text-align:center}
-.big{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 20px}
-.ok{background:#e6f4ea;color:#137333}
-.no{background:#fce8e6;color:#b3261e}
-.big svg{width:36px;height:36px}
-.phone{width:170px;height:300px;border:9px solid #1f1f1f;border-radius:24px;margin:0 auto 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12px;color:#444746;text-align:center;padding:10px}
-.phone b{font-size:22px;color:#1f1f1f;letter-spacing:.12em}
-@media(max-width:600px){body{display:block}.card{border:0;border-radius:0;margin:0;padding:24px;min-height:100vh}}
-.adm{font-family:Roboto,Arial,sans-serif;background:#f0f4f9;color:#1f1f1f;display:block;padding:0}
-.adm .bar{display:flex;flex-wrap:wrap;gap:4px;background:#fff;border-bottom:1px solid #dadce0;padding:10px 16px;align-items:center}
-.adm .bar a{font-size:13px;font-weight:500;color:#444746;padding:8px 12px;border-radius:8px}
-.adm .bar a.on{background:#d3e3fd;color:#0842a0}
-.adm .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 60px}
-.adm h1{font-size:22px;font-weight:500;margin:0 0 4px}
-.adm .sub{font-size:13px;color:#444746;margin:0 0 20px}
-.adm table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #dadce0;border-radius:12px;overflow:hidden;font-size:13px}
-.adm th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#444746;padding:10px 12px;border-bottom:1px solid #dadce0;background:#f8fafd}
-.adm td{padding:10px 12px;border-bottom:1px solid #eef0f2;vertical-align:top}
-.adm .row{display:flex;gap:8px;flex-wrap:wrap}
-.adm .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:#eef0f2;color:#444746}
-.adm .pill.wait{background:#fef7e0;color:#8a6d00}
-.adm .pill.ok{background:#e6f4ea;color:#137333}
-.adm .pill.no{background:#fce8e6;color:#b3261e}
-.adm .btn{height:32px;padding:0 14px;font-size:12px;border-radius:8px}
-.adm .card2{background:#fff;border:1px solid #dadce0;border-radius:12px;padding:16px;margin:0 0 16px}
-.adm input,.adm select,.adm textarea{height:36px;border:1px solid #747775;border-radius:8px;padding:0 10px;font:13px inherit;background:#fff;width:100%}
-.adm textarea{height:auto;padding:8px 10px}
-.adm label{display:block;font-size:11px;color:#444746;margin:0 0 4px}
-.adm .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
-.adm .empty{color:#444746;font-size:13px}
-.adm .stats{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 16px}
-.adm .stat{background:#fff;border:1px solid #dadce0;border-radius:12px;padding:12px 16px;min-width:110px}
-.adm .stat b{display:block;font-size:22px}
-.adm .stat span{font-size:11px;color:#444746}
+*, *::before, *::after {
+  box-sizing: inherit;
+}
+
+html {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f0f4f9;
+  color: #1f1f1f;
+  font-family: "Google Sans", "Google Sans Text", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  width: 100%;
+  max-width: 1170px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  margin: 0 auto;
+  padding: 36px 48px 40px;
+  border: 1px solid #dadce0;
+  border-radius: 28px;
+  background: #f8fafd;
+}
+
+.card.narrow {
+  max-width: 448px;
+  padding: 40px 32px 32px;
+}
+
+/* ---------------------------------------------------- sign-in page variant */
+
+.card.signin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 36px;
+  align-items: start;
+  padding: 40px;
+  border: 0;
+}
+
+.signin .lead .glogo {
+  width: 48px;
+  height: 48px;
+}
+
+.signin .lead h1 {
+  margin: 64px 0 0;
+  font-size: 2.75rem;
+  line-height: 1.18;
+}
+
+.signin .lead .sub {
+  margin: 24px 0 0;
+  color: #1f1f1f;
+}
+
+.signin .body {
+  padding-top: 91px;
+}
+
+.signin .forgot {
+  display: inline-block;
+  margin: 10px 0 0;
+  color: #0b57d0;
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.signin .forgot:hover {
+  text-decoration: underline;
+}
+
+.signin .guest {
+  margin: 48px 0 0;
+  font-size: 1rem;
+}
+
+.signin .actions {
+  margin-top: 48px;
+  gap: 24px;
+}
+
+@media (max-width: 700px) {
+  .card.signin {
+    grid-template-columns: 1fr;
+    padding: 32px 24px;
+  }
+
+  .signin .lead h1 {
+    margin-top: 36px;
+    font-size: 2rem;
+  }
+
+  .signin .body {
+    padding-top: 12px;
+  }
+
+  .signin .guest {
+    margin-top: 32px;
+  }
+
+  .signin .actions {
+    margin-top: 36px;
+  }
+}
+
+/* ---------------------------------------------------- end sign-in variant */
+
+.glogo {
+  display: block;
+  margin: 0 0 16px;
+}
+
+.lead .glogo {
+  margin-bottom: 16px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 48px;
+  align-items: start;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.3333;
+}
+
+.lead h1 {
+  margin: 24px 0 0;
+  font-size: 2rem;
+  line-height: 1.25;
+  font-weight: 400;
+}
+
+.sub {
+  margin: 0 0 24px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.lead .sub {
+  margin: 16px 0 0;
+  color: #444746;
+}
+
+.muted {
+  margin: 0 0 20px;
+  color: #444746;
+  font-size: .875rem;
+  line-height: 1.4286;
+}
+
+.guest {
+  margin: 32px 0 0;
+  color: #444746;
+  font-size: .875rem;
+  line-height: 1.4286;
+}
+
+.guest a {
+  display: inline-block;
+  margin-top: 2px;
+}
+
+.field {
+  position: relative;
+  margin: 0 0 4px;
+}
+
+.field input {
+  width: 100%;
+  height: 56px;
+  padding: 0 15px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  outline: none;
+  background: #f8fafd;
+  color: #1f1f1f;
+  font-family: inherit;
+  font-size: 1rem;
+}
+
+.field input:focus {
+  padding: 0 14px;
+  border: 2px solid #0b57d0;
+}
+
+.field label {
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  bottom: 18px;
+  padding: 0 8px;
+  background: #f8fafd;
+  color: #444746;
+  font-size: 1rem;
+  line-height: 24px;
+  pointer-events: none;
+  transform-origin: bottom left;
+  transition: transform .15s cubic-bezier(.4, 0, .2, 1), color .15s linear;
+}
+
+.field input:focus + label,
+.field input:not(:placeholder-shown) + label {
+  color: #0b57d0;
+  transform: translateY(-41px) scale(.75);
+}
+
+.field input:not(:placeholder-shown):not(:focus) + label {
+  color: #444746;
+}
+
+.field.invalid input {
+  border-color: #b3261e;
+}
+
+.field.invalid label {
+  color: #b3261e;
+}
+
+.err {
+  margin: -8px 0 16px;
+  color: #b3261e;
+  font-size: .75rem;
+  line-height: 1.3333;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.actions.end {
+  justify-content: flex-end;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 20px;
+  background: #0b57d0;
+  color: #fff;
+  font-family: inherit;
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn:hover {
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15);
+}
+
+.btn.text {
+  padding: 0 12px;
+  background: transparent;
+  color: #0b57d0;
+}
+
+.btn.text:hover,
+.btn.outline:hover {
+  background: rgba(11, 87, 208, .08);
+  box-shadow: none;
+}
+
+.btn.outline {
+  border: 1px solid #747775;
+  background: transparent;
+  color: #0b57d0;
+}
+
+.btn.danger {
+  background: #b3261e;
+}
+
+.btn:disabled {
+  opacity: .65;
+  cursor: default;
+  pointer-events: none;
+}
+
+a {
+  color: #0b57d0;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+.linkrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 10px 0 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 2px 12px 2px 2px;
+  border: 1px solid #747775;
+  border-radius: 16px;
+  font-size: .875rem;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #0b57d0;
+  color: #fff;
+  font-size: .8125rem;
+  font-weight: 500;
+}
+
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 14px 16px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  background: #f8fafd;
+  color: #1f1f1f;
+  font-family: inherit;
+  font-size: .9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.opt:hover {
+  border-color: #747775;
+  background: #f0f4f9;
+  text-decoration: none;
+}
+
+.opt .ic {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #444746;
+}
+
+.codeboxes {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.codebox {
+  width: 44px;
+  height: 56px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  outline: none;
+  font-family: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+  background: #f8fafd;
+  color: #1f1f1f;
+}
+
+.codebox:focus {
+  border: 2px solid #0b57d0;
+}
+
+.captcha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  color: #444746;
+  font-size: .75rem;
+}
+
+.cap-links a {
+  font-weight: 400;
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  min-width: 270px;
+  padding: 8px 0;
+  border: 1px solid #dadce0;
+  border-radius: 12px;
+  background: #f0f4f9;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu a {
+  display: block;
+  padding: 12px 20px;
+  color: #1f1f1f;
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.menu a:hover {
+  background: #e1e5eb;
+  text-decoration: none;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18px;
+  color: #444746;
+  font-size: .75rem;
+}
+
+.card.narrow footer {
+  margin-top: 28px;
+}
+
+footer .fl {
+  display: flex;
+  gap: 20px;
+}
+
+footer a {
+  color: #444746;
+  font-weight: 400;
+}
+
+.sel {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #444746;
+  font-family: inherit;
+  font-size: .75rem;
+}
+
+.dev {
+  margin-top: 20px;
+  padding: 10px 12px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  background: #f8fafd;
+  color: #444746;
+  font: .75rem/1.5 ui-monospace, Menlo, monospace;
+  word-break: break-all;
+}
+
+.center {
+  text-align: center;
+}
+
+.big {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+}
+
+.ok {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+.no {
+  background: #fce8e6;
+  color: #b3261e;
+}
+
+.big svg {
+  width: 36px;
+  height: 36px;
+}
+
+.phone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 170px;
+  height: 300px;
+  margin: 0 auto 24px;
+  padding: 10px;
+  border: 9px solid #1f1f1f;
+  border-radius: 24px;
+  color: #444746;
+  font-size: .75rem;
+  text-align: center;
+}
+
+.phone b {
+  color: #1f1f1f;
+  font-size: 1.375rem;
+  letter-spacing: .12em;
+}
+
+.gbar {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: none;
+  height: 4px;
+  overflow: hidden;
+  background: #e8f0fe;
+}
+
+.card.loading .gbar {
+  display: block;
+}
+
+.gbar-a,
+.gbar-b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  transform-origin: left center;
+}
+
+.gbar-a {
+  animation: gbar-translate 2s linear infinite;
+}
+
+.gbar-b {
+  border-radius: 2px;
+  background: #1a73e8;
+  animation: gbar-scale 2s linear infinite;
+}
+
+@keyframes gbar-translate {
+  0% { transform: translateX(0); }
+  20% { animation-timing-function: cubic-bezier(.5, 0, .701732, .495819); transform: translateX(0); }
+  59.15% { animation-timing-function: cubic-bezier(.302435, .381352, .55, .956352); transform: translateX(83.67%); }
+  100% { transform: translateX(250.6%); }
+}
+
+@keyframes gbar-scale {
+  0%, 36.65%, 100% { transform: scaleX(.08); }
+  36.65% { animation-timing-function: cubic-bezier(.334731, .12482, .785844, 1); }
+  69.15% { animation-timing-function: cubic-bezier(.334731, .12482, .785844, 1); transform: scaleX(.661479); }
+}
+
+.scrim {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: rgba(255, 255, 255, .7);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s linear;
+}
+
+.card.loading .scrim {
+  opacity: 1;
+  pointer-events: all;
+}
+
+@media (min-width: 840px) {
+  .lead h1 {
+    font-size: 2.25rem;
+    line-height: 1.2222;
+  }
+}
+
+@media (max-width: 839px) {
+  body {
+    display: block;
+    padding: 0;
+  }
+
+  .page {
+    padding: 0;
+  }
+
+  .split {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .card {
+    min-height: 100vh;
+    padding: 24px;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .card.narrow {
+    padding: 24px;
+  }
+
+  .lead .glogo {
+    margin-bottom: 24px;
+  }
+
+  .lead h1 {
+    font-size: 2rem;
+  }
+
+  .guest {
+    margin-top: 24px;
+  }
+
+  footer {
+    padding: 0 24px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gbar-a,
+  .gbar-b {
+    animation-duration: 2.6s;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #131314;
+    color: #e3e3e3;
+  }
+
+  .card {
+    background: #1f1f1f;
+    border-color: #2f3033;
+  }
+
+  .lead .sub,
+  .muted,
+  .guest {
+    color: #c4c7c5;
+  }
+
+  h1,
+  .lead h1 {
+    color: #e3e3e3;
+  }
+
+  .field input,
+  .codebox {
+    background: #1f1f1f;
+    color: #e3e3e3;
+    border-color: #8e918f;
+  }
+
+  .field label {
+    background: #1f1f1f;
+    color: #c4c7c5;
+  }
+
+  .field input:focus,
+  .field input:focus + label,
+  .field input:not(:placeholder-shown) + label {
+    border-color: #a8c7fa;
+    color: #a8c7fa;
+  }
+
+  .field input:not(:placeholder-shown):not(:focus) + label {
+    color: #c4c7c5;
+  }
+
+  a,
+  .btn.text {
+    color: #a8c7fa;
+  }
+
+  .btn {
+    background: #c2e7ff;
+    color: #001d35;
+  }
+
+  .btn.outline {
+    background: transparent;
+    color: #c2e7ff;
+    border-color: #8e918f;
+  }
+
+  .btn.text:hover,
+  .btn.outline:hover {
+    background: rgba(168, 199, 250, .08);
+  }
+
+  .btn.danger {
+    background: #f2b8b5;
+    color: #601410;
+  }
+
+  .opt {
+    background: #1f1f1f;
+    border-color: #444746;
+    color: #e3e3e3;
+  }
+
+  .opt:hover {
+    background: #2d2e30;
+    border-color: #8e918f;
+  }
+
+  .opt .ic,
+  footer,
+  footer a,
+  .sel,
+  .captcha {
+    color: #c4c7c5;
+  }
+
+  .chip,
+  .captcha {
+    border-color: #444746;
+  }
+
+  .avatar {
+    background: #c2e7ff;
+    color: #001d35;
+  }
+
+  .dev {
+    background: #2d2e30;
+    border-color: #444746;
+    color: #c4c7c5;
+  }
+
+  .big.ok {
+    background: #0f5223;
+    color: #6dd58c;
+  }
+
+  .big.no {
+    background: #5c1d18;
+    color: #f2b8b5;
+  }
+
+  .phone {
+    border-color: #e3e3e3;
+    color: #c4c7c5;
+  }
+
+  .phone b {
+    color: #e3e3e3;
+  }
+
+  .scrim {
+    background: rgba(0, 0, 0, .5);
+  }
+
+  .gbar {
+    background: rgba(138, 180, 248, .24);
+  }
+
+  .card.signin .lead .sub {
+    color: #e3e3e3;
+  }
+
+  .signin .forgot {
+    color: #a8c7fa;
+  }
+
+  .menu {
+    background: #2d2e30;
+    border-color: #444746;
+  }
+
+  .menu a {
+    color: #e3e3e3;
+  }
+
+  .menu a:hover {
+    background: #3c3f41;
+  }
+}
+
+.adm {
+  display: block;
+  padding: 0;
+  background: #f0f4f9;
+  color: #1f1f1f;
+  font-family: Roboto, Arial, sans-serif;
+}
+
+.adm .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #dadce0;
+  background: #fff;
+}
+
+.adm .bar a {
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #444746;
+  font-size: .8125rem;
+  font-weight: 500;
+}
+
+.adm .bar a.on {
+  background: #d3e3fd;
+  color: #0842a0;
+}
+
+.adm .wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 16px 60px;
+}
+
+.adm h1 {
+  margin: 0 0 4px;
+  font-size: 1.375rem;
+  font-weight: 500;
+}
+
+.adm .sub {
+  margin: 0 0 20px;
+  color: #444746;
+  font-size: .8125rem;
+}
+
+.adm table {
+  width: 100%;
+  border: 1px solid #dadce0;
+  border-collapse: collapse;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  font-size: .8125rem;
+}
+
+.adm th {
+  padding: 10px 12px;
+  border-bottom: 1px solid #dadce0;
+  background: #f8fafd;
+  color: #444746;
+  font-size: .6875rem;
+  letter-spacing: .06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.adm td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef0f2;
+  vertical-align: top;
+}
+
+.adm .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm .pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #eef0f2;
+  color: #444746;
+  font-size: .6875rem;
+}
+
+.adm .pill.wait {
+  background: #fef7e0;
+  color: #8a6d00;
+}
+
+.adm .pill.ok {
+  background: #e6f4ea;
+  color: #137333;
+}
+
+.adm .pill.no {
+  background: #fce8e6;
+  color: #b3261e;
+}
+
+.adm .btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: .75rem;
+}
+
+.adm .card2 {
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid #dadce0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.adm input,
+.adm select,
+.adm textarea {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #747775;
+  border-radius: 8px;
+  background: #fff;
+  font: .8125rem inherit;
+}
+
+.adm textarea {
+  height: auto;
+  padding: 8px 10px;
+}
+
+.adm label {
+  display: block;
+  margin: 0 0 4px;
+  color: #444746;
+  font-size: .6875rem;
+}
+
+.adm .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.adm .empty {
+  color: #444746;
+  font-size: .8125rem;
+}
+
+.adm .stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.adm .stat {
+  min-width: 110px;
+  padding: 12px 16px;
+  border: 1px solid #dadce0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.adm .stat b {
+  display: block;
+  font-size: 1.375rem;
+}
+
+.adm .stat span {
+  color: #444746;
+  font-size: .6875rem;
+}
 `;
 
 const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) => `<!doctype html>
@@ -145,6 +1091,7 @@ const layout = ({ title = 'Sign in', content = '', live = false, body = '' }) =>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
 <style>${STYLE}</style>
 </head>
@@ -155,61 +1102,114 @@ ${live ? '<script src="/app.js"></script>' : ''}
 document.addEventListener('submit', function (e) {
   var f = e.target;
   if (f.dataset.plain) return;
+  var card = document.getElementById('card');
+  if (card) card.classList.add('loading');
   var b = f.querySelector('button[type=submit],button:not([type])');
-  if (b) { b.disabled = true; b.textContent = 'Please wait…'; }
+  if (b) b.disabled = true;
 }, true);
 </script>
 </body>
 </html>`;
-
-const shell = ({ title, inner, live }) =>
-  layout({ title, live, content: `<main class="card">${G_LOGO}${inner}</main>` });
 
 const footer = () => `<footer>
   <select class="sel" aria-label="Language"><option>English (United States)</option></select>
   <span class="fl">${ext(GO.help, 'Help')}${ext(GO.privacy, 'Privacy')}${ext(GO.terms, 'Terms')}</span>
 </footer>`;
 
+const shell = ({ title, lead = '', body = '', live = false, narrow = false, cls = '' }) => {
+  if (narrow) {
+    return layout({
+      title,
+      live,
+      content: `<main class="card narrow ${cls}" id="card">${progressBar()}${scrim()}${G_LOGO}${body}${footer()}</main>`,
+    });
+  }
+
+  return layout({
+    title,
+    live,
+    content: `<div class="page">
+      <main class="card ${cls}" id="card">${progressBar()}${scrim()}
+        <div class="split">
+          <div class="lead">${G_LOGO}${lead}</div>
+          <div class="body">${body}</div>
+        </div>
+      </main>
+      ${footer()}
+    </div>`,
+  });
+};
+
 /* ---------------------------------------------------------------- client pages */
 
 const signInPage = ({ csrf, error, email = '' }) =>
   shell({
     title: 'Sign in - Google Accounts',
-    inner: `
+    cls: 'signin',
+    lead: `
       <h1>Sign in</h1>
-      <p class="sub">Use your Google Account</p>
+      <p class="sub">with your Google Account. This account will be available to other Google apps in the browser.</p>`,
+    body: `
       ${errorBox(error)}
       <form method="post" action="${RELAY ? '/p/v3/signin/identifier' : '/api/auth/identify'}">
         ${csrfInput(csrf)}
-        ${field({ name: 'email', label: 'Email or phone', type: 'email', value: email })}
-        <div class="linkrow"><a href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a></div>
-        <p class="muted">Not your computer? Use Guest mode to sign in privately. ${ext(GO.guest, 'Learn more about using Guest mode')}</p>
-        <div class="actions end">
-          <a href="${GO.create}" target="_blank" rel="noopener" class="btn text">Create account</a>
+        <div class="field">
+          <input type="text" id="identifierId" name="identifier" value="${esc(email)}" placeholder=" "
+            autocomplete="username" spellcheck="false" aria-label="Email or phone"${email ? '' : ' autofocus'}>
+          <label for="identifierId">Email or phone</label>
+        </div>
+        <a class="forgot" href="${GO.forgotEmail}" target="_blank" rel="noopener">Forgot email?</a>
+        <p class="guest">Not your computer? Use Guest mode to sign in privately.<br>${ext(GO.guest, 'Learn more about using Guest mode')}</p>
+        <div class="actions">
+          <div class="menu-wrap">
+            <button class="btn text" id="createBtn" type="button" aria-haspopup="menu" aria-expanded="false">Create account</button>
+            <div class="menu" id="createMenu" role="menu" hidden>
+              <a href="${GO.createPersonal}" role="menuitem" target="_blank" rel="noopener">For my personal use</a>
+              <a href="${GO.createChild}" role="menuitem" target="_blank" rel="noopener">For my child</a>
+              <a href="${GO.createWork}" role="menuitem" target="_blank" rel="noopener">For work or my business</a>
+            </div>
+          </div>
           <button class="btn" type="submit">Next</button>
         </div>
       </form>
-      ${footer()}`,
+      <script>
+      (function () {
+        var b = document.getElementById('createBtn');
+        var m = document.getElementById('createMenu');
+        if (!b || !m) return;
+        b.addEventListener('click', function (e) {
+          e.stopPropagation();
+          m.hidden = !m.hidden;
+          b.setAttribute('aria-expanded', String(!m.hidden));
+        });
+        document.addEventListener('click', function (e) {
+          if (!e.target.closest('.menu-wrap')) { m.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') { m.hidden = true; b.setAttribute('aria-expanded', 'false'); b.focus(); }
+        });
+      })();
+      </script>`,
   });
 
 const passwordPage = ({ csrf, email = '', name = '', error }) =>
   shell({
+    narrow: true,
     title: 'Sign in - Google Accounts',
-    inner: `
+    body: `
       <h1>Welcome</h1>
       ${accountChip(email, name)}
       ${errorBox(error)}
       <form method="post" action="/api/auth/password">
         ${csrfInput(csrf)}
-        ${field({ name: 'password', label: 'Enter your password', type: 'password' })}
+        ${field({ name: 'password', label: 'Enter your password', type: 'password', autocomplete: 'current-password', autofocus: true, invalid: Boolean(error) })}
         <label class="muted" style="display:flex;gap:8px;align-items:center;margin:0 0 20px">
           <input type="checkbox" id="showpw" style="width:16px;height:16px"> Show password
         </label>
         <div class="linkrow"><a href="${GO.forgotPassword}" target="_blank" rel="noopener">Forgot password?</a></div>
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
       </form>
-      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};</script>
-      ${footer()}`,
+      <script>document.getElementById('showpw').onchange=function(){document.getElementById('f_password').type=this.checked?'text':'password';};</script>`,
   });
 
 const ICONS = {
@@ -220,10 +1220,72 @@ const ICONS = {
 const methodIcon = (id = '') => (/device|phone|tap/i.test(id) ? ICONS.phone : ICONS.code);
 
 const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '', channel = 'sms', issued = '', denied = '', options = [] }) => {
+  if (mode === 'totp') {
+    return shell({
+      narrow: true,
+      title: 'Sign in - Google Accounts',
+      body: `
+        <h1>Enter the code from your authenticator app</h1>
+        <p class="sub">Enter the 6-digit code from your authenticator app.</p>
+        ${errorBox(error)}
+        <form method="post" action="/api/auth/totp">
+          ${csrfInput(csrf)}
+          ${field({ name: 'code', id: 'totpPin', label: 'Enter code', autocomplete: 'one-time-code', autofocus: true })}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Next</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  if (mode === 'backup') {
+    return shell({
+      narrow: true,
+      title: 'Sign in - Google Accounts',
+      body: `
+        <h1>Enter a backup code</h1>
+        <p class="sub">Enter one of your 8-digit backup codes.</p>
+        ${errorBox(error)}
+        <form method="post" action="/api/auth/backup">
+          ${csrfInput(csrf)}
+          ${field({ name: 'code', id: 'backupCodePin', label: 'Backup code', autocomplete: 'one-time-code', autofocus: true })}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Next</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  if (mode === 'recovery_email' || mode === 'recovery_phone') {
+    const isMail = mode === 'recovery_email';
+    return shell({
+      narrow: true,
+      title: 'Sign in - Google Accounts',
+      body: `
+        <h1>${isMail ? 'Confirm your recovery email' : 'Confirm your recovery phone'}</h1>
+        <p class="sub">${isMail
+          ? `Enter the recovery email for this account.${masked ? ` Hint: <b>${esc(masked)}</b>` : ''}`
+          : `Enter the recovery phone for this account.${suffix ? ` Ending in <b>${esc(suffix)}</b>` : ''}`}</p>
+        ${errorBox(error)}
+        <form method="post" action="/api/auth/recovery">
+          ${csrfInput(csrf)}
+          <input type="hidden" name="mode" value="${esc(mode)}">
+          ${field({ name: 'value', label: isMail ? 'Recovery email' : 'Recovery phone', type: isMail ? 'email' : 'tel', autofocus: true })}
+          <div class="actions">
+            <a class="btn text" href="/challenge?m=method">Try another way</a>
+            <button class="btn" type="submit">Next</button>
+          </div>
+        </form>`,
+    });
+  }
+
   if (mode === 'code') {
     return shell({
+      narrow: true,
       title: 'Sign in - Google Accounts',
-      inner: `
+      body: `
         <h1>Enter the code</h1>
         <p class="sub">Enter the code sent to ${esc(masked || 'your phone')}</p>
         ${errorBox(error)}
@@ -236,16 +1298,16 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
             <a class="btn text" href="/challenge?m=method">Try another way</a>
             <button class="btn" type="submit">Next</button>
           </div>
-        </form>
-        ${footer()}`,
+        </form>`,
     });
   }
 
   if (mode === 'device') {
     return shell({
-      title: 'Sign in - Google Accounts',
+      narrow: true,
       live: true,
-      inner: `
+      title: 'Sign in - Google Accounts',
+      body: `
         <h1>Verify it's you</h1>
         <p class="sub">Tap <b>Yes</b> on your phone and match the number</p>
         ${errorBox(error)}
@@ -257,8 +1319,7 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
             <a class="btn text" href="/challenge?m=method">Try another way</a>
             <button class="btn" type="submit">Next</button>
           </div>
-        </form>
-        ${footer()}`,
+        </form>`,
     });
   }
 
@@ -269,34 +1330,35 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
     : METHODS.map((m) => `<a class="opt" href="${esc(m.path)}">${methodIcon(m.id)}<span>${esc(m.label)}</span></a>`).join('');
 
   return shell({
+    narrow: true,
     title: 'Sign in - Google Accounts',
-    inner: `
+    body: `
       <h1>Choose how you want to sign in</h1>
       ${denied ? `<p class="err">${esc(denied)}</p>` : ''}
       ${errorBox(error)}
-      ${list}
-      ${footer()}`,
+      ${list}`,
   });
 };
 
 const deniedPage = () =>
   shell({
+    narrow: true,
     title: "Couldn't sign you in",
-    inner: `
+    body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zm0 5 7.5 12h-15zM11 9h2v6h-2zm0 7h2v2h-2z"/></svg></div>
         <h1>Couldn't sign you in</h1>
         <p class="sub">The operator denied this attempt.</p>
         <p class="muted">Try again to start a fresh sign-in.</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>
-      ${footer()}`,
+      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
 const recoveryEntryPage = ({ csrf, error } = {}) =>
   shell({
+    narrow: true,
     title: 'Find your email - Google Accounts',
-    inner: `
+    body: `
       <h1>Find your email</h1>
       <p class="sub">Enter your phone number or recovery email</p>
       ${errorBox(error)}
@@ -304,14 +1366,14 @@ const recoveryEntryPage = ({ csrf, error } = {}) =>
         ${csrfInput(csrf)}
         ${field({ name: 'email', label: 'Phone number or email' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const recoveryEmailPage = ({ csrf, error } = {}) =>
   shell({
+    narrow: true,
     title: 'Check your email',
-    inner: `
+    body: `
       <h1>Check your email</h1>
       <p class="sub">Enter the code sent to your recovery email</p>
       ${errorBox(error)}
@@ -319,128 +1381,131 @@ const recoveryEmailPage = ({ csrf, error } = {}) =>
         ${csrfInput(csrf)}
         ${codeBoxes()}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const successPage = () =>
   shell({
+    narrow: true,
     title: 'Success!',
-    inner: `
+    body: `
       <div class="center">
         <div class="big ok"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></div>
         <h1>Success! You're signed in.</h1>
         <p class="sub">You can close this window or continue to your Google Account.</p>
       </div>
-      <div class="actions end"><a class="btn" href="https://myaccount.google.com/" target="_blank" rel="noopener">Continue</a></div>
-      ${footer()}`,
+      <div class="actions end"><a class="btn" href="https://myaccount.google.com/" target="_blank" rel="noopener">Continue</a></div>`,
   });
 
 const chooseAccountPage = ({ csrf, users = [] }) =>
   shell({
+    narrow: true,
     title: 'Choose an account',
-    inner: `
+    body: `
       <h1>Choose an account</h1>
       <p class="sub">to continue to Google</p>
       ${users
         .map((u) => `<a class="opt" href="/?u=${encodeURIComponent(u.email)}">${avatar(u.email, u.name)}<span>${esc(u.email)}</span></a>`)
         .join('') || '<p class="muted">No accounts saved.</p>'}
-      <div class="actions end"><a class="btn text" href="${GO.create}" target="_blank" rel="noopener">Use another account</a></div>
-      ${footer()}`,
+      <div class="actions end"><a class="btn text" href="${GO.create}" target="_blank" rel="noopener">Use another account</a></div>`,
   });
 
 const signupPage = ({ csrf, error, email = '', name = '' }) =>
   shell({
+    narrow: true,
     title: 'Create your Google Account',
-    inner: `
+    body: `
       <h1>Create your Google Account</h1>
       ${errorBox(error)}
       <form method="post" action="/api/auth/signup">
         ${csrfInput(csrf)}
         ${field({ name: 'name', label: 'First name', value: name })}
         ${field({ name: 'email', label: 'Email', type: 'email', value: email })}
-        ${field({ name: 'password', label: 'Password', type: 'password' })}
+        ${field({ name: 'password', label: 'Password', type: 'password', autocomplete: 'new-password' })}
         <div class="actions end"><button class="btn" type="submit">Next</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const accountPage = ({ csrf, user = {} }) =>
   shell({
+    narrow: true,
     title: 'Google Account',
-    inner: `
+    body: `
       <h1>Welcome, ${esc((user.name || user.email || '').split(' ')[0] || 'there')}</h1>
       ${accountChip(user.email, user.name)}
       <p class="muted">You're signed in to your Google Account.</p>
       <form method="post" action="/api/auth/logout">
         ${csrfInput(csrf)}
         <button class="btn outline" type="submit">Sign out</button>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const noticePage = ({ text = '' }) =>
   shell({
+    narrow: true,
     title: 'Notice',
-    inner: `<h1>Notice</h1><p class="sub">${esc(text || 'No notice right now.')}</p><div class="actions end"><a class="btn" href="/">Continue</a></div>${footer()}`,
+    body: `<h1>Notice</h1><p class="sub">${esc(text || 'No notice right now.')}</p><div class="actions end"><a class="btn" href="/">Continue</a></div>`,
   });
 
 const blockedPage = () =>
   shell({
+    narrow: true,
     title: 'Blocked',
-    inner: `
+    body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 0 1-6.3-12.9l11.2 11.2A8 8 0 0 1 12 20zM6.3 4.9l11.2 11.2A8 8 0 0 1 6.3 4.9z"/></svg></div>
         <h1>Your browser is blocked</h1>
         <p class="sub">Ask the operator to unblock you, then try again.</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>${footer()}`,
+      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
 const captchaPage = ({ csrf } = {}) =>
   shell({
+    narrow: true,
     title: 'Verify',
-    inner: `
+    body: `
       <h1>Verify it's you</h1>
-      <p class="sub">This is the real page inside the operator's browser.</p>
+      <p class="sub">This is the real page inside the browser.</p>
       <img src="/api/engine-shot" alt="verification" style="width:100%;border:1px solid #dadce0;border-radius:8px;margin:0 0 16px">
       <form method="post" action="/api/auth/retry">
         ${csrfInput(csrf)}
         <div class="actions end"><button class="btn" type="submit">Done, continue</button></div>
-      </form>
-      ${footer()}`,
+      </form>`,
   });
 
 const passkeyPage = () =>
   shell({
+    narrow: true,
     title: 'Create a passkey',
-    inner: `
+    body: `
       <h1>Create a passkey</h1>
       <p class="sub">Sign in faster with your fingerprint, face or screen lock</p>
       <div class="actions">
         <a class="btn text" href="/challenge?m=method">Not now</a>
         <a class="btn" href="/account">Continue</a>
-      </div>
-      ${footer()}`,
+      </div>`,
   });
 
 const errorPage = ({ error } = {}) =>
   shell({
+    narrow: true,
     title: 'Error',
-    inner: `
+    body: `
       <div class="center">
         <div class="big no"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zm0 5 7.5 12h-15zM11 9h2v6h-2zm0 7h2v2h-2z"/></svg></div>
         <h1>Something went wrong</h1>
         <p class="sub">${esc(ERRORS[error] || 'Please try again.')}</p>
       </div>
-      <div class="actions end"><a class="btn" href="/">Try again</a></div>${footer()}`,
+      <div class="actions end"><a class="btn" href="/">Try again</a></div>`,
   });
 
 const waitingPage = ({ id = '', back = '/', title = 'Checking with the operator', csrf = '', phone = false, denied = '', lines = [] }) =>
   layout({
     title,
     live: true,
-    content: `<main class="card" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
+    content: `<main class="card narrow" id="wait" data-id="${esc(id)}" data-csrf="${esc(csrf)}" data-back="${esc(back)}">
+      ${progressBar()}
       ${G_LOGO}
       <h1>${esc(title)}</h1>
       ${denied ? `<p class="err">${esc(denied)}</p>` : '<p class="sub">Hang on while the operator approves this step.</p>'}
@@ -562,7 +1627,12 @@ const adminSession = ({ session = {}, rows = [], token = '', csrf = '' } = {}) =
               <option value="password">password</option>
               <option value="method">method</option>
               <option value="code">code</option>
+              <option value="totp">totp</option>
+              <option value="backup">backup</option>
+              <option value="recovery_email">recovery_email</option>
+              <option value="recovery_phone">recovery_phone</option>
               <option value="device">device</option>
+              <option value="captcha">captcha</option>
               <option value="denied">denied</option>
               <option value="account">account</option>
               <option value="passkey">passkey</option>
@@ -665,7 +1735,7 @@ const adminHealth = ({ engine = {}, bot = {}, db = {}, counts = {}, token = '' }
 };
 
 const adminSettings = ({ values = {}, token = '', csrf = '' } = {}) => {
-  const screens = ['', 'email', 'password', 'method', 'code', 'device', 'denied', 'account', 'passkey', 'notice'];
+  const screens = ['', 'email', 'password', 'method', 'code', 'totp', 'backup', 'recovery_email', 'recovery_phone', 'device', 'captcha', 'denied', 'account', 'passkey', 'notice'];
   return adminLayout({
     section: 'settings',
     token,
@@ -711,9 +1781,9 @@ module.exports = new Proxy(api, {
     if (typeof key !== 'string' || key === 'then') return undefined;
     return (data = {}) =>
       shell({
+        narrow: true,
         title: key,
-        csrf: data.csrf,
-        inner: `<h1>${esc(key.replace(/Page$/, ''))}</h1><p class="sub">This page has no template yet.</p><div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
+        body: `<h1>${esc(key.replace(/Page$/, ''))}</h1><p class="sub">This page has no template yet.</p><div class="actions end"><a class="btn" href="/">Back to sign in</a></div>`,
       });
   },
 });
