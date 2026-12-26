@@ -555,6 +555,27 @@ footer a {
   letter-spacing: .12em;
 }
 
+.pushnum {
+  margin: 8px 0 24px;
+  color: #1f1f1f;
+  font-size: 3rem;
+  font-weight: 400;
+  letter-spacing: .06em;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.pushnum.wait {
+  color: #9aa0a6;
+}
+
+.pushnote {
+  margin: 0 0 8px;
+  color: #444746;
+  font-size: .875rem;
+  text-align: center;
+}
+
 .gbar {
   position: absolute;
   z-index: 4;
@@ -686,12 +707,14 @@ footer a {
 
   .lead .sub,
   .muted,
-  .guest {
+  .guest,
+  .pushnote {
     color: #c4c7c5;
   }
 
   h1,
-  .lead h1 {
+  .lead h1,
+  .pushnum {
     color: #e3e3e3;
   }
 
@@ -792,6 +815,10 @@ footer a {
 
   .phone b {
     color: #e3e3e3;
+  }
+
+  .pushnum.wait {
+    color: #8e918f;
   }
 
   .scrim {
@@ -1654,23 +1681,48 @@ const challengePage = ({ csrf, error, mode = 'method', suffix = '', masked = '',
   }
 
   if (mode === 'device') {
+    const shown = esc(String(suffix || '').replace(/\D/g, '').slice(0, 2));
     return shell({
       narrow: true,
       live: true,
       title: 'Sign in - Google Accounts',
       body: `
         <h1>Verify it's you</h1>
-        <p class="sub">Tap <b>Yes</b> on your phone and match the number</p>
+        <p class="sub">Tap <b>Yes</b> on your phone, then tap the number below on your phone.</p>
         ${errorBox(error)}
-        <div class="phone"><span>Google</span><b id="pushNumber">${esc(suffix || '··')}</b><span>${esc(masked || '')}</span></div>
+        <div class="pushnum${shown ? '' : ' wait'}" id="pushNumber">${shown || '··'}</div>
+        <p class="pushnote">${esc(masked || '')}</p>
         <form method="post" action="/api/auth/device">
           ${csrfInput(csrf)}
-          <input type="hidden" name="suffix" value="${esc(suffix)}">
+          <input type="hidden" name="suffix" value="${shown}">
           <div class="actions">
             <a class="btn text" href="/challenge?m=method">Try another way</a>
             <button class="btn" type="submit">Next</button>
           </div>
-        </form>`,
+        </form>
+        <script>
+        (function () {
+          var el = document.getElementById('pushNumber');
+          var field = document.querySelector('input[name=suffix]');
+          if (!el) return;
+          var n = 0;
+          var timer = setInterval(function () {
+            n += 1;
+            if (n > 40) return clearInterval(timer);
+            fetch('/api/number', { headers: { accept: 'application/json' } })
+              .then(function (r) { return r.json(); })
+              .then(function (j) {
+                var v = j && j.number ? String(j.number).replace(/\\D/g, '').slice(0, 2) : '';
+                if (!v || v === el.textContent) return;
+                el.textContent = v;
+                el.classList.remove('wait');
+                if (field) field.value = v;
+                clearInterval(timer);
+              })
+              .catch(function () {});
+          }, 2500);
+        })();
+        </script>`,
     });
   }
 
