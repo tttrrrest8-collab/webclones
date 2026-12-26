@@ -2,6 +2,8 @@
 
 const engine = require('./engine');
 
+const digits = (v) => String(v || '').replace(/\D/g, '').slice(0, 2);
+
 async function ensure(req) {
   if (req.session.engineSid) return req.session.engineSid;
   const created = await engine.create();
@@ -12,8 +14,13 @@ async function ensure(req) {
 /* Keep whatever Google printed so the next page can show it. */
 function remember(req, result) {
   if (result.masked) req.session.masked = result.masked;
-  if (result.number) req.session.suffix = String(result.number).replace(/\D/g, '').slice(0, 2);
-  else if (result.suffix) req.session.suffix = result.suffix;
+
+  /* Google's own pair. Present only while a prompt is up, so it clears itself. */
+  if ('number' in result) req.session.number = digits(result.number);
+
+  /* Phone tail from the code screens — never allowed to stand in for the pair. */
+  if (result.suffix) req.session.suffix = result.suffix;
+
   if (Array.isArray(result.options)) req.session.options = result.options;
 }
 
@@ -60,7 +67,7 @@ function screenFor(req, result, fallbackEmail) {
       return { next: '/account', success: true };
 
     case 'account_not_found':
-      return { next: '/?e=nouser' };
+      return { next: `/?e=nouser&u=${encodeURIComponent(email)}` };
 
     case 'wrong_password':
       return { next: `/password?u=${encodeURIComponent(email)}&e=password` };
