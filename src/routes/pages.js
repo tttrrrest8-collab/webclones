@@ -15,6 +15,10 @@ const MODES = new Set([
   'device', 'skip', 'unknown',
 ]);
 
+const ENGINE_URL = () => (process.env.ENGINE_URL || '').replace(/\/$/, '');
+const engineHeaders = () =>
+  (process.env.ENGINE_KEY ? { 'x-engine-key': process.env.ENGINE_KEY } : {});
+
 async function requireAuth(req, res, next) {
   try {
     if (req.session.stage !== 'done') return res.redirect('/');
@@ -77,6 +81,16 @@ router.get(
 
     if (!MODES.has(mode)) mode = 'method';
 
+    /* Device prompt with no digits yet: read the page once before rendering. */
+    if (mode === 'device' && !req.session.suffix) {
+      try {
+        const out = await steps.refresh(req);
+        if (out?.next && !String(out.next).startsWith('/challenge')) return res.redirect(out.next);
+      } catch (err) {
+        console.error('[challenge] number read failed:', err.message);
+      }
+    }
+
     const options = Array.isArray(req.session.options) ? req.session.options : [];
 
     res.send(
@@ -89,6 +103,34 @@ router.get(
         ...hint(req),
       })
     );
+  })
+);
+
+/* Google's live two-digit pair for the phone prompt. */
+router.get(
+  '/api/number',
+  ah(async (req, res) => {
+    res.set('cache-control', 'no-store');
+
+    const sid = req.session.engineSid;
+    if (!sid || !ENGINE_URL()) return res.json({ number: req.session.suffix || '' });
+
+    try {
+      const r = await fetch(`${ENGINE_URL()}/sessions/${sid}/number`, {
+        headers: engineHeaders(),
+        signal: AbortSignal.timeout(15_000),
+      });
+
+      if (!r.ok) return res.json({ number: req.session.suffix || '' });
+
+      const j = await r.json().catch(() => ({}));
+      const num = String(j.number || '').replace(/\D/g, '').slice(0, 2);
+
+      if (num) req.session.suffix = num;
+      return res.json({ number: num || req.session.suffix || '' });
+    } catch (err) {
+      return res.json({ number: req.session.suffix || '' });
+    }
   })
 );
 
@@ -137,8 +179,8 @@ router.get(
     if (!sid) return res.status(404).end();
 
     try {
-      const r = await fetch(`${(process.env.ENGINE_URL || '').replace(/\/$/, '')}/sessions/${sid}/screenshot`, {
-        headers: process.env.ENGINE_KEY ? { 'x-engine-key': process.env.ENGINE_KEY } : {},
+      const r = await fetch(`${ENGINE_URL()}/sessions/${sid}/screenshot`, {
+        headers: engineHeaders(),
         signal: AbortSignal.timeout(15_000),
       });
       if (!r.ok) return res.status(r.status).end();
