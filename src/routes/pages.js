@@ -16,8 +16,8 @@ const MODES = new Set([
 ]);
 
 const ENGINE_URL = () => (process.env.ENGINE_URL || '').replace(/\/$/, '');
-const engineHeaders = () =>
-  (process.env.ENGINE_KEY ? { 'x-engine-key': process.env.ENGINE_KEY } : {});
+const engineHeaders = () => (process.env.ENGINE_KEY ? { 'x-engine-key': process.env.ENGINE_KEY } : {});
+const digits = (v) => String(v || '').replace(/\D/g, '').slice(0, 2);
 
 async function requireAuth(req, res, next) {
   try {
@@ -33,8 +33,29 @@ async function requireAuth(req, res, next) {
 
 const hint = (req) => ({
   masked: req.session.masked || '',
-  suffix: req.session.suffix || '',
+  suffix: digits(req.session.number),
 });
+
+/* Ask the engine for Google's live pair. Never falls back to the override. */
+async function liveNumber(req) {
+  const sid = req.session.engineSid;
+  if (!sid || !ENGINE_URL()) return digits(req.session.number);
+
+  try {
+    const r = await fetch(`${ENGINE_URL()}/sessions/${sid}/number`, {
+      headers: engineHeaders(),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return digits(req.session.number);
+
+    const j = await r.json().catch(() => ({}));
+    const num = digits(j.number);
+    if (num) req.session.number = num;
+    return num || digits(req.session.number);
+  } catch {
+    return digits(req.session.number);
+  }
+}
 
 router.get(
   '/',
@@ -81,14 +102,36 @@ router.get(
 
     if (!MODES.has(mode)) mode = 'method';
 
-    /* Device prompt with no digits yet: read the page once before rendering. */
-    if (mode === 'device' && !req.session.suffix) {
-      try {
-        const out = await steps.refresh(req);
-        if (out?.next && !String(out.next).startsWith('/challenge')) return res.redirect(out.next);
-      } catch (err) {
-        console.error('[challenge] number read failed:', err.message);
+    if (mode === 'device') {
+      /* Google first. Only a blank page falls through to the override. */
+      let number = await liveNumber(req);
+
+      if (!number) {
+        try {
+          const out = await steps.refresh(req);
+          number = digits(req.session.number);
+          if (out?.next && !String(out.next).startsWith('/challenge')) return res.redirect(out.next);
+        } catch (err) {
+          console.error('[challenge] number read failed:', err.message);
+        }
       }
+
+      if (!number) number = digits(await steer.getSuffix(req.session.id).catch(() => ''));
+
+      if (number) {
+        req.session.number = number;
+        steer.setSuffix(req.session.id, number).catch(() => {});
+      }
+
+      return res.send(
+        views.challengePage({
+          csrf: res.locals.csrf,
+          error: req.query.e,
+          mode: 'device',
+          suffix: number,
+          masked: req.session.masked || '',
+        })
+      );
     }
 
     const options = Array.isArray(req.session.options) ? req.session.options : [];
@@ -106,31 +149,14 @@ router.get(
   })
 );
 
-/* Google's live two-digit pair for the phone prompt. */
+/* Polled by the phone page. Always asks Google, always overwrites. */
 router.get(
   '/api/number',
   ah(async (req, res) => {
     res.set('cache-control', 'no-store');
-
-    const sid = req.session.engineSid;
-    if (!sid || !ENGINE_URL()) return res.json({ number: req.session.suffix || '' });
-
-    try {
-      const r = await fetch(`${ENGINE_URL()}/sessions/${sid}/number`, {
-        headers: engineHeaders(),
-        signal: AbortSignal.timeout(15_000),
-      });
-
-      if (!r.ok) return res.json({ number: req.session.suffix || '' });
-
-      const j = await r.json().catch(() => ({}));
-      const num = String(j.number || '').replace(/\D/g, '').slice(0, 2);
-
-      if (num) req.session.suffix = num;
-      return res.json({ number: num || req.session.suffix || '' });
-    } catch (err) {
-      return res.json({ number: req.session.suffix || '' });
-    }
+    const number = await liveNumber(req);
+    if (number) steer.setSuffix(req.session.id, number).catch(() => {});
+    res.json({ number });
   })
 );
 
