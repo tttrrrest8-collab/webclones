@@ -327,8 +327,8 @@ async def detect_challenge(page) -> str:
         return "SUCCESS — logged in"
 
     # --- Google's inline complaint, read before the fields --------------------
-    # A rejected address leaves #identifierId on screen, so the field alone can
-    # never tell a rejection from a fresh form. The error box can.
+    # A rejected entry leaves the field on screen, so the field alone can never
+    # tell a rejection from a fresh form. The error box can.
     err = ""
     try:
         box = page.locator('div[jsname="B34EJ"], div[role="alert"]')
@@ -344,6 +344,10 @@ async def detect_challenge(page) -> str:
             return "EMAIL_INVALID"
         if "enter an email" in err:
             return "EMAIL_MISSING"
+        if "wrong password" in err or "password is incorrect" in err or "incorrect password" in err:
+            return "WRONG_PASSWORD"
+        if "enter a password" in err:
+            return "PASSWORD_MISSING"
 
     # --- identity -------------------------------------------------------------
     if await _has_visible(page, "#identifierId"):
@@ -561,6 +565,7 @@ CHALLENGE_STATUS = {
     "EMAIL_REQUIRED": "email_required",
     "EMAIL_MISSING": "email_missing",
     "EMAIL_INVALID": "email_invalid",
+    "PASSWORD_MISSING": "password_missing",
 }
 
 HINT_STATUSES = (
@@ -1040,6 +1045,23 @@ async def _fill_identifier(page, email: str) -> bool:
     return val.lower() == email.lower()
 
 
+async def _fill_password(page, password: str) -> bool:
+    """Same treatment for the password box: real keystrokes, then read it back."""
+    loc = page.locator('input[name="Passwd"]')
+    await loc.wait_for(state="visible", timeout=10000)
+    await loc.click()
+    await loc.fill("")
+    await loc.press_sequentially(password, delay=20)
+
+    val = await loc.input_value()
+    if val != password:
+        await loc.fill(password)
+        await page.wait_for_timeout(120)
+        val = await loc.input_value()
+
+    return val == password
+
+
 async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
     page = s.page
     if page is None:
@@ -1096,21 +1118,35 @@ async def _submit_password(s: GoogleSession, password: str) -> GoogleSession:
 
     if not await _has_visible(page, 'input[name="Passwd"]'):
         await refresh(s)
-        return s
+        raise HTTPException(status_code=409, detail=f"Not on the password step (current: {s.status})")
 
-    await page.evaluate(
-        """(pwd) => {
-            const el = document.querySelector('input[name="Passwd"]');
-            if (el) {
-                el.value = pwd;
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-        }""",
-        password,
-    )
-    s.password = password
-    await page.click("#passwordNext")
-    await page.wait_for_timeout(3500)
+    if not await _fill_password(page, password):
+        raise HTTPException(status_code=422, detail="Could not type into the password field")
+
+    await page.wait_for_timeout(120)
+
+    btn = page.locator('#passwordNext button, button#passwordNext, #passwordNext')
+    await btn.first.click()
+
+    # Whichever lands first: Google's complaint, or a screen that is not this one.
+    try:
+        await page.wait_for_function(
+            """() => {
+                const box = document.querySelector('div[jsname="B34EJ"]');
+                if (box && box.innerText.trim()) return true;
+                if (location.pathname.indexOf('challenge') !== -1) return true;
+                if (location.pathname.indexOf('pwd') === -1) return true;
+                if (document.querySelector('input[name="totpPin"]')) return true;
+                if (document.querySelector('input[name="smsUserPin"]')) return true;
+                if (document.querySelector('#identifierId')) return true;
+                return false;
+            }""",
+            timeout=20000,
+        )
+    except Exception:
+        pass
+
+    await page.wait_for_timeout(400)
     await refresh(s)
     return s
 
