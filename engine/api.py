@@ -1069,7 +1069,7 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
     return s
     
     
-    @app.post("/sessions/{sid}/email", response_model=StatusResponse)
+@app.post("/sessions/{sid}/email", response_model=StatusResponse)
 async def submit_email(sid: str, body: EmailRequest):
     s = store.get(sid)
     async with s.lock:
