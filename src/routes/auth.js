@@ -19,7 +19,7 @@ async function emailFor(req) {
 router.post(
   '/identify',
   ah(async (req, res) => {
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const email = String(req.body.identifier || req.body.email || '').trim().toLowerCase();
     if (!email) return res.redirect('/?e=empty');
 
     const user = await one('SELECT id FROM users WHERE email = $1', [email]).catch(() => null);
@@ -148,7 +148,8 @@ router.post(
   '/signup',
   ah(async (req, res) => {
     const name = String(req.body.name || '').trim();
-    const email = String(req.body.identifier || req.body.email || '').trim().toLowerCase();    const password = String(req.body.password || '');
+    const email = String(req.body.identifier || req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
     if (!name || !email || !password) return res.redirect('/signup?e=empty');
     if (password.length < 8) {
       return res.redirect(`/signup?e=weak&u=${encodeURIComponent(email)}&n=${encodeURIComponent(name)}`);
