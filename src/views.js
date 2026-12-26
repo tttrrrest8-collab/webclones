@@ -21,6 +21,7 @@ const GO = {
 
 const ERRORS = {
   empty: 'Enter an email or phone number',
+  invalid: 'Enter a valid email or phone number',
   password: 'Wrong password. Try again or click Forgot password to reset it.',
   code: 'Wrong code. Try again.',
   totp: 'Wrong code. Check your authenticator app and try again.',
