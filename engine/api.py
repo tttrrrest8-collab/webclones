@@ -326,6 +326,25 @@ async def detect_challenge(page) -> str:
     if any(x in url for x in ("myaccount.google.com", "mail.google.com")):
         return "SUCCESS — logged in"
 
+    # --- Google's inline complaint, read before the fields --------------------
+    # A rejected address leaves #identifierId on screen, so the field alone can
+    # never tell a rejection from a fresh form. The error box can.
+    err = ""
+    try:
+        box = page.locator('div[jsname="B34EJ"], div[role="alert"]')
+        if await box.count() > 0:
+            err = (await box.first.inner_text()).strip().lower()
+    except Exception:
+        err = ""
+
+    if err:
+        if "couldn't find" in err or "couldn’t find" in err or "no account found" in err:
+            return "ACCOUNT_NOT_FOUND"
+        if "enter a valid email" in err:
+            return "EMAIL_INVALID"
+        if "enter an email" in err:
+            return "EMAIL_MISSING"
+
     # --- identity -------------------------------------------------------------
     if await _has_visible(page, "#identifierId"):
         return "EMAIL_REQUIRED"
@@ -371,7 +390,7 @@ async def detect_challenge(page) -> str:
 
     if any(x in content for x in ("this browser or app may not be secure", "unusual activity")):
         return "BLOCKED"
-        
+
     if (
         await page.locator('iframe[src*="recaptcha/enterprise/anchor"]').count()
         or await page.locator('iframe[src*="recaptcha/api2/anchor"]').count()
@@ -540,6 +559,8 @@ CHALLENGE_STATUS = {
     "CAPTCHA": "captcha",
     "STILL_ON_PASSWORD": "password_required",
     "EMAIL_REQUIRED": "email_required",
+    "EMAIL_MISSING": "email_missing",
+    "EMAIL_INVALID": "email_invalid",
 }
 
 HINT_STATUSES = (
@@ -1035,40 +1056,32 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
     if not await _fill_identifier(page, email):
         raise HTTPException(status_code=422, detail="Could not type into the email field")
 
-    await page.wait_for_timeout(150)
+    await page.wait_for_timeout(120)
 
     btn = page.locator('#identifierNext button, button#identifierNext, #identifierNext')
     await btn.first.click()
 
+    # Whichever lands first: Google's complaint, or the next screen.
     try:
-        await page.wait_for_selector(
-            'input[name="Passwd"], input[name="totpPin"], div[jsname="B34EJ"]',
+        await page.wait_for_function(
+            """() => {
+                const box = document.querySelector('div[jsname="B34EJ"]');
+                if (box && box.innerText.trim()) return true;
+                if (document.querySelector('input[name="Passwd"]')) return true;
+                if (document.querySelector('input[name="totpPin"]')) return true;
+                if (location.pathname.indexOf('challenge') !== -1) return true;
+                return false;
+            }""",
             timeout=15000,
         )
     except Exception:
         pass
-    await page.wait_for_timeout(1200)
 
-    # Google bounced back to the field with an inline complaint: type once more.
-    body = ""
-    try:
-        body = (await page.inner_text("body")).lower()
-    except Exception:
-        pass
-
-    if await _has_visible(page, "#identifierId") and (
-        "couldn't find" in body or "couldn’t find" in body or "enter an email" in body
-    ):
-        await _fill_identifier(page, email)
-        await page.wait_for_timeout(120)
-        await btn.first.click()
-        await page.wait_for_timeout(3000)
-
-    s.email = email
+    await page.wait_for_timeout(350)
     await refresh(s)
     return s
-    
-    
+
+
 @app.post("/sessions/{sid}/email", response_model=StatusResponse)
 async def submit_email(sid: str, body: EmailRequest):
     s = store.get(sid)
