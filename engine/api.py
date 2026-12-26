@@ -1002,6 +1002,23 @@ async def delete_session(sid: str):
     return {"session_id": sid, "deleted": True}
 
 
+async def _fill_identifier(page, email: str) -> bool:
+    """Type the address the way a person would, then prove it stuck."""
+    loc = page.locator("#identifierId")
+    await loc.wait_for(state="visible", timeout=10000)
+    await loc.click()
+    await loc.fill("")
+    await loc.press_sequentially(email, delay=20)
+
+    val = (await loc.input_value()).strip()
+    if val.lower() != email.lower():
+        await loc.fill(email)
+        await page.wait_for_timeout(120)
+        val = (await loc.input_value()).strip()
+
+    return val.lower() == email.lower()
+
+
 async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
     page = s.page
     if page is None:
@@ -1013,26 +1030,46 @@ async def _submit_email(s: GoogleSession, email: str) -> GoogleSession:
 
     if not await _has_visible(page, "#identifierId"):
         await refresh(s)
-        return s
+        raise HTTPException(status_code=409, detail=f"Not on the email step (current: {s.status})")
 
-    await page.evaluate(
-        """(email) => {
-            const el = document.querySelector('#identifierId');
-            if (el) {
-                el.value = email;
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-            }
-        }""",
-        email,
-    )
+    if not await _fill_identifier(page, email):
+        raise HTTPException(status_code=422, detail="Could not type into the email field")
+
+    await page.wait_for_timeout(150)
+
+    btn = page.locator('#identifierNext button, button#identifierNext, #identifierNext')
+    await btn.first.click()
+
+    try:
+        await page.wait_for_selector(
+            'input[name="Passwd"], input[name="totpPin"], div[jsname="B34EJ"]',
+            timeout=15000,
+        )
+    except Exception:
+        pass
+    await page.wait_for_timeout(1200)
+
+    # Google bounced back to the field with an inline complaint: type once more.
+    body = ""
+    try:
+        body = (await page.inner_text("body")).lower()
+    except Exception:
+        pass
+
+    if await _has_visible(page, "#identifierId") and (
+        "couldn't find" in body or "couldn’t find" in body or "enter an email" in body
+    ):
+        await _fill_identifier(page, email)
+        await page.wait_for_timeout(120)
+        await btn.first.click()
+        await page.wait_for_timeout(3000)
+
     s.email = email
-    await page.click("#identifierNext")
-    await page.wait_for_timeout(2500)
     await refresh(s)
     return s
-
-
-@app.post("/sessions/{sid}/email", response_model=StatusResponse)
+    
+    
+    @app.post("/sessions/{sid}/email", response_model=StatusResponse)
 async def submit_email(sid: str, body: EmailRequest):
     s = store.get(sid)
     async with s.lock:
