@@ -24,12 +24,27 @@ function remember(req, result) {
   if (Array.isArray(result.options)) req.session.options = result.options;
 }
 
+const back = (email, key) => `/?e=${key}${email ? `&u=${encodeURIComponent(email)}` : ''}`;
+
 function screenFor(req, result, fallbackEmail) {
   const email = fallbackEmail || req.session.email || '';
 
   remember(req, result);
 
   switch (result.status) {
+    /* Google's own verdicts on the address. */
+    case 'account_not_found':
+      return { next: back(email, 'nouser') };
+
+    case 'email_missing':
+      return { next: back(email, 'empty') };
+
+    case 'email_invalid':
+      return { next: back(email, 'invalid') };
+
+    case 'email_required':
+      return { next: back(email, 'empty') };
+
     case 'password_required':
       return { next: `/password?u=${encodeURIComponent(email)}` };
 
@@ -65,9 +80,6 @@ function screenFor(req, result, fallbackEmail) {
 
     case 'success':
       return { next: '/account', success: true };
-
-    case 'account_not_found':
-      return { next: `/?e=nouser&u=${encodeURIComponent(email)}` };
 
     case 'wrong_password':
       return { next: `/password?u=${encodeURIComponent(email)}&e=password` };
