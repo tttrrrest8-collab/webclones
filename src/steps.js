@@ -12,7 +12,8 @@ async function ensure(req) {
 /* Keep whatever Google printed so the next page can show it. */
 function remember(req, result) {
   if (result.masked) req.session.masked = result.masked;
-  if (result.suffix) req.session.suffix = result.suffix;
+  if (result.number) req.session.suffix = String(result.number).replace(/\D/g, '').slice(0, 2);
+  else if (result.suffix) req.session.suffix = result.suffix;
   if (Array.isArray(result.options)) req.session.options = result.options;
 }
 
